@@ -51,14 +51,26 @@ let customBg = null;
 /** A border of one's own ({color: RGB 0..1, width: CSS px, sides: 'bottom' | 'outline'}), or null. */
 let customBorder = null;
 
+/** The look of the bar the island sits in (pillRules.js `zoneLook`: {fill, border}), or null. */
+let external = null;
+
 /** Sets the island's own border, or null for none. */
 export function setCustomBorder(border) {
     customBorder = border && border.width > 0 ? {...border, color: [...border.color]} : null;
 }
 
-/** The island's own border (see `setCustomBorder`), or null. */
+/** Takes the colours of the bar the island sits in (an Open Bar Trilands zone): its background and border, each
+ * where Isle has none of its own in Settings. Null goes back to Isle's look. */
+export function setExternal(look) {
+    external = look && (look.fill || look.border) ? {
+        fill: look.fill ? [...look.fill] : null,
+        border: look.border && look.border.width > 0 ? {...look.border, color: [...look.border.color]} : null,
+    } : null;
+}
+
+/** The island's own border (see `setCustomBorder`), else the bar's (see `setExternal`), or null. */
 export function border() {
-    return customBorder;
+    return customBorder ?? external?.border ?? null;
 }
 
 /** Sets the island's own background colour (RGB 0..1), or null to go back to the look's. */
@@ -66,12 +78,15 @@ export function setCustomBackground(rgb) {
     customBg = rgb ? [...rgb] : null;
 }
 
-/** The look in use, glass with its tint; with a background of one's own, that colour (glass keeps its alpha). */
+/** The look in use, glass with its tint; with a background of one's own, that colour (glass keeps its alpha);
+ * else with the bar's, that colour and alpha, and no rim of light (the bar draws its own edges). */
 const look = () => {
     const base = current === 'glass' ? tinted : LOOKS[current];
-    if (!customBg)
-        return base;
-    return {...base, fill: [...customBg, base.fill[3]], solid: [...customBg]};
+    if (customBg)
+        return {...base, fill: [...customBg, base.fill[3]], solid: [...customBg]};
+    if (external?.fill)
+        return {...base, fill: [...external.fill], solid: external.fill.slice(0, 3), edge: null};
+    return base;
 };
 
 /** Whether the island shows what is behind it (glass), with all on it made to match. */

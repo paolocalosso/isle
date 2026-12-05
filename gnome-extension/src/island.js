@@ -49,6 +49,8 @@ const GLOW_SCALE = 2;
 
 // The outline `_box` gives, in GLSL, as (how far inside, the edge's normal) for the nearest edge: of the body below
 // the top bar (its sides and rounded bottom), and of the band above it with the shoulders that flare from it.
+// Floating (`crown.y` 1: a Trilands pill, or the island opened below it) the body has a top edge of its own at
+// `body.z`, its top corners `crown.x` round, and no band or shoulders above it.
 const OUTLINE = `
 vec3 edgeMin(vec3 a, vec3 b) {
     return a.x < b.x ? a : b;
@@ -58,6 +60,14 @@ vec3 edgeMax(vec3 a, vec3 b) {
 }
 vec3 outlineBody(vec2 q) {
     float r = corner.x;
+    if (crown.y > 0.5 && q.y < 0.5 * (body.z + body.w)) {
+        float k = crown.x;
+        vec2 t = vec2(clamp(q.x, body.x + k, body.y - k), max(q.y, body.z + k));
+        float away = length(q - t);
+        if (away > 0.0)
+            return vec3(k - away, (q - t) / away);
+        return edgeMin(edgeMin(vec3(q.x - body.x, 1.0, 0.0), vec3(body.y - q.x, 1.0, 0.0)), vec3(q.y - body.z, 0.0, 1.0));
+    }
     vec2 c = vec2(clamp(q.x, body.x + r, body.y - r), min(q.y, body.w - r));
     float off = length(q - c);
     if (off > 0.0)
@@ -72,6 +82,8 @@ vec3 outlineFlare(vec2 q, float x, float side) {
     return edgeMin(arc, edgeMin(vec3(sh + side * (q.x - x), 1.0, 0.0), vec3(sh - side * (q.x - x), 1.0, 0.0)));
 }
 vec3 outlineBeside(vec2 q) {
+    if (crown.y > 0.5)
+        return vec3(-1.0e4, 0.0, 1.0);
     float sh = corner.y;
     vec3 band = edgeMin(edgeMin(vec3(q.x - body.x + sh, 1.0, 0.0), vec3(body.y + sh - q.x, 1.0, 0.0)),
         vec3(body.z - q.y, 0.0, 1.0));
@@ -123,17 +135,19 @@ if (style > 1.5) {
 if (edge.a > 0.0) {
     // A hairline inside the shape, none along the screen's top edge, lit from above and fading downwards.
     float band = max(0.0, min(inside + 0.5 / pixel, 1.0) - max(inside - 0.5 / pixel, 0.0)) * pixel *
-        clamp(0.5 + (p.y - 1.0) * pixel, 0.0, 1.0);
+        max(crown.y, clamp(0.5 + (p.y - 1.0) * pixel, 0.0, 1.0));
     float a = mix(edgeAlpha.x, edgeAlpha.y, clamp(p.y / max(bottom, 0.001), 0.0, 1.0)) * band;
     color = vec4(edge.rgb, 1.0) * a + color * (1.0 - a);
 }
 if (border.a > 0.0) {
     // A border of one's own (custom.js), border.a CSS pixels wide, inside the outline and never along the
-    // screen's top; borderMode 0: the bottom only (fading round the corners), 1: the whole outline.
+    // screen's top (floating, along its own top too); borderMode 0: the bottom only (fading round the corners),
+    // 1: the whole outline.
     vec3 rim = edgeMax(outlineBody(p), outlineBeside(p));
-    float a = cover * clamp((border.a - rim.x) * pixel + 0.5, 0.0, 1.0) * clamp(0.5 + (p.y - 1.0) * pixel, 0.0, 1.0);
+    float a = cover * clamp((border.a - rim.x) * pixel + 0.5, 0.0, 1.0) *
+        max(crown.y, clamp(0.5 + (p.y - 1.0) * pixel, 0.0, 1.0));
     if (borderMode < 0.5)
-        a *= smoothstep(0.35, 0.9, abs(rim.z));
+        a *= smoothstep(0.35, 0.9, abs(rim.z)) * (crown.y > 0.5 ? step(0.5 * (top + bottom), p.y) : 1.0);
     color = vec4(borderColor.rgb, 1.0) * a * borderColor.a + color * (1.0 - a * borderColor.a);
 }
 cogl_color_out = color * cogl_color_in.a;
@@ -141,7 +155,7 @@ cogl_color_out = color * cogl_color_in.a;
 
 /** The island's shape, drawn by the GPU as it changes (see `_syncShape`). */
 const ShapeFill = shaderEffect('ShapeFill', {frame: 4, body: 4, corner: 4, fill: 4, tint: 4, style: 1, edge: 4, edgeAlpha: 2,
-    border: 4, borderColor: 4, borderMode: 1},
+    border: 4, borderColor: 4, borderMode: 1, crown: 2},
     SHAPE_CODE, OUTLINE);
 
 // What the views draw, cut to the outline as the shape is (see SHAPE_CODE).
@@ -151,10 +165,10 @@ cogl_color_out *= coverage(edgeMin(edgeMax(outlineBody(p), outlineBeside(p)), ve
 `;
 
 /** Keeps the views inside the island's rounded outline while it changes shape (see `_syncViews`). */
-const ViewsMask = shaderEffect('ViewsMask', {frame: 4, body: 4, corner: 4}, VIEWS_CODE, OUTLINE);
+const ViewsMask = shaderEffect('ViewsMask', {frame: 4, body: 4, corner: 4, crown: 2}, VIEWS_CODE, OUTLINE);
 
 /** The 'aura' light, drawn by the GPU each frame (see glow.js). */
-const RimLight = shaderEffect('RimLight', RIM_UNIFORMS, rimCode(effectPoint('frame.xy')), OUTLINE + RIM_FUNCTIONS);
+const RimLight = shaderEffect('RimLight', {...RIM_UNIFORMS, crown: 2}, rimCode(effectPoint('frame.xy')), OUTLINE + RIM_FUNCTIONS);
 
 /** Cross-fade timings in milliseconds. */
 const FADE_OUT = 160;
@@ -190,6 +204,8 @@ export const Island = GObject.registerClass({
 
         /** Height of the top bar the island grows out of; 0 for none. */
         this._topInset = 0;
+        /** Floating (a Trilands pill): the island's top this far below the display's, in stage px; else null. */
+        this._floatTop = null;
         this._hovered = false;
         this._autoHidden = false;
         this._band = 0;
@@ -214,7 +230,10 @@ export const Island = GObject.registerClass({
         this._height = new Spring(0);
         this._radius = new Spring(0, GENTLE);
         this._shoulder = new Spring(0, GENTLE);
-        this._springs = [this._width, this._height, this._radius, this._shoulder];
+        // Floating: how far below the island's top its shape starts (opened below the pill), and its top corners.
+        this._drop = new Spring(0);
+        this._crown = new Spring(0, GENTLE);
+        this._springs = [this._width, this._height, this._radius, this._shoulder, this._drop, this._crown];
         this._driver = new SpringDriver(this, this._springs, () => this._sync());
 
         // The glass theme's blurred backdrop, under the shape (see glass.js).
@@ -299,6 +318,28 @@ export const Island = GObject.registerClass({
     /** The top bar's height, as last set. */
     get topInset() {
         return this._topInset;
+    }
+
+    /** Floating in a Trilands bar: the island's top, this many stage px below the display's (the pill's top); null
+     * hangs it from the top as before. Its shape may then start lower (`drop` in `morph`) and has top corners. */
+    set floatTop(top) {
+        this._floatTop = top ?? null;
+        this._sync();
+    }
+
+    /** Whether the island floats in a Trilands bar (see `floatTop`). */
+    get floating() {
+        return this._floatTop !== null;
+    }
+
+    /** Where the island's actor starts, below the display's top: the pill's top when floating. */
+    get _offsetY() {
+        return this._floatTop ?? 0;
+    }
+
+    /** How far below the actor's top the shape starts: only floating, opened below the pill. */
+    _dropAt(value, height) {
+        return this.floating ? Math.min(Math.max(0, value), Math.max(0, height)) : 0;
     }
 
     /** The monitor to centre on: `{x, y, width, height}`. */
@@ -405,7 +446,8 @@ export const Island = GObject.registerClass({
         const scale = this._view.scale_x || 1;
         return {
             x: Math.round(viewX + (left - viewLeft) / scale),
-            y: Math.round(this._monitor.y + (top - viewTop) / scale),
+            y: Math.round(this._monitor.y + this._offsetY + this._dropAt(this._drop.target, this._height.target) +
+                (top - viewTop) / scale),
             width: Math.round(actorWidth / scale),
             height: Math.round(actorHeight / scale),
         };
@@ -416,22 +458,26 @@ export const Island = GObject.registerClass({
         const [left, top] = this.get_transformed_position();
         const bodyLeft = left + Math.max(0, this._shoulder.value);
         const bodyRight = bodyLeft + Math.max(0, this._width.value);
-        return x >= bodyLeft && x + width <= bodyRight && y >= top &&
-            y + height <= top + Math.max(0, this._height.value);
+        const bottom = Math.max(0, this._height.value);
+        return x >= bodyLeft && x + width <= bodyRight && y >= top + this._dropAt(this._drop.value, bottom) &&
+            y + height <= top + bottom;
     }
 
     /** Whether the island's shape will cover `rect` once it settles: its body is centred on the monitor. */
     willCover({x, y, width, height}) {
         if (!this._monitor)
             return false;
-        const {x: monitorX, y: top, width: monitorWidth} = this._monitor;
+        const {x: monitorX, width: monitorWidth} = this._monitor;
+        const top = this._monitor.y + this._offsetY;
         const bodyWidth = Math.max(0, this._width.target);
         const bodyLeft = monitorX + (monitorWidth - bodyWidth) / 2;
-        return x >= bodyLeft && x + width <= bodyLeft + bodyWidth && y >= top &&
-            y + height <= top + Math.max(0, this._height.target);
+        const bottom = Math.max(0, this._height.target);
+        return x >= bodyLeft && x + width <= bodyLeft + bodyWidth && y >= top + this._dropAt(this._drop.target, bottom) &&
+            y + height <= top + bottom;
     }
 
-    /** Animates to `size` ({width, height, radius, shoulder}) and shows `view`, already sized to fit. */
+    /** Animates to `size` ({width, height, radius, shoulder}; floating also `drop` and `crown`, see `floatTop`) and
+     * shows `view`, already sized to fit. */
     morph(size, view) {
         // Content travels with the shape: out with it as it grows, in from it as it shrinks.
         const growing = size.height + size.width > this._height.target + this._width.target;
@@ -440,6 +486,8 @@ export const Island = GObject.registerClass({
         this._height.setTarget(size.height);
         this._radius.setTarget(size.radius);
         this._shoulder.setTarget(size.shoulder);
+        this._drop.setTarget(size.drop ?? 0);
+        this._crown.setTarget(size.crown ?? 0);
 
         // The first shape appears without animating: an island of zero size
         // is on no monitor, so it would get no frames to animate with.
@@ -639,14 +687,16 @@ export const Island = GObject.registerClass({
         this._viewsLayer.set_size(room.width, room.height);
         // Whole pixels keep text sharp while the island resizes.
         this._stageX = Math.round(margin);
-        this._stage.set_position(this._stageX, 0);
-        this._stage.set_size(Math.ceil(width), Math.ceil(height));
+        // Floating and opened below the pill, the views start where the shape does.
+        const drop = Math.round(this._dropAt(this._drop.value, height));
+        this._stage.set_position(this._stageX, drop);
+        this._stage.set_size(Math.ceil(width), Math.max(0, Math.ceil(height) - drop));
         if (this._monitor) {
             const {x, y, width: monitorWidth} = this._monitor;
             const exact = x + (monitorWidth - outerWidth) / 2;
             this._islandX = Math.round(exact);
             this._islandFraction = exact - this._islandX;
-            this.set_position(this._islandX, y);
+            this.set_position(this._islandX, y + Math.round(this._offsetY));
         }
         // A hidden view is placed as it shows.
         for (const view of this._views) {
@@ -684,18 +734,19 @@ export const Island = GObject.registerClass({
         if (!moving)
             return;
         const height = Math.max(0, this._height.value);
-        const {left, right, top, radius, shoulder} = this._box(height);
+        const {left, right, top, radius, shoulder, crown} = this._box(height);
         this._viewsMask.setUniforms({
             frame: [room.width, room.height, this._viewsLayer.get_resource_scale() || 1, 0],
             body: [left + this._islandFraction, right + this._islandFraction, top, height],
             corner: [radius, shoulder, 0, 0],
+            crown: [crown, this.floating ? 1 : 0],
         });
     }
 
     /** The shape as it is now, in the theme's colour with its tint and edge, given to its shader. */
     _syncShape() {
         const height = Math.max(0, this._height.value);
-        const {left, right, top, radius, shoulder} = this._box(height);
+        const {left, right, top, radius, shoulder, crown} = this._box(height);
         const shift = SHAPE_PAD + this._islandFraction;
         const [width, actorHeight] = this._shape.get_size();
         const tinted = this._tint && this._tintStyle !== 'aura';
@@ -713,6 +764,7 @@ export const Island = GObject.registerClass({
             border: [0, 0, 0, border ? border.width : 0],
             borderColor: border ? [...border.color, 1] : [0, 0, 0, 0],
             borderMode: border?.sides === 'outline' ? 1 : 0,
+            crown: [crown, this.floating ? 1 : 0],
         });
     }
 
@@ -785,6 +837,7 @@ export const Island = GObject.registerClass({
             grid: [Math.ceil(outerWidth / GLOW_SCALE) * pixels, Math.ceil(height / GLOW_SCALE) * pixels],
             ...rimUniforms({...box, left: box.left + this._islandFraction, right: box.right + this._islandFraction},
                 height, this._tint, this._motion, this._tintStrength, uiScale()),
+            crown: [box.crown, this.floating ? 1 : 0],
         });
     }
 
@@ -794,6 +847,22 @@ export const Island = GObject.registerClass({
             return;
         const top = Math.min(this._topInset, height);
         const fraction = this._islandFraction;
+        if (this.floating) {
+            // Its own top: the backdrop starts where the shape does, its top corners rounded too.
+            const box = this._box(height);
+            const drop = Math.round(box.top);
+            this._backdrop.set_position(0, drop);
+            this._backdrop.place({
+                stageX: this._islandX, stageY: this._monitor.y + Math.round(this._offsetY) + drop,
+                width: room.width, height: Math.max(1, room.height - drop), bottom: height - drop,
+                left: box.left + fraction, right: box.right + fraction,
+                radius: box.radius, crown: box.crown, shoulder: 0,
+                reach: GLASS_GLOW_REACH * uiScale(),
+                open: Math.max(0, Math.min(1, ((height - drop) / uiScale() - GLASS_CLOSED) / (GLASS_OPEN - GLASS_CLOSED))),
+            });
+            return;
+        }
+        this._backdrop.set_position(0, 0);
         this._backdrop.place({
             stageX: this._islandX, stageY: this._monitor.y,
             width: room.width, height: room.height, bottom: height,
@@ -807,6 +876,8 @@ export const Island = GObject.registerClass({
 
     /** The radius of the body's bottom corners, `height` tall. */
     _bodyRadius(height) {
+        if (this.floating)
+            return this._box(height).radius;
         const top = Math.min(this._topInset, height);
         const margin = Math.max(0, this._shoulder.value);
         const shoulder = Math.min(margin, Math.max(0, (height - top) / 2));
@@ -815,15 +886,24 @@ export const Island = GObject.registerClass({
     }
 
     /** The island's shape `height` tall: its body `left` to `right` below `top`, its bottom corners' `radius` and
-     * its `shoulder`s', which flare from the band above the body (the top bar's, `top` deep) to its sides. */
+     * its `shoulder`s', which flare from the band above the body (the top bar's, `top` deep) to its sides.
+     * Floating, `top` is where the shape starts (see `floatTop`), its top corners `crown` round, with no shoulders. */
     _box(height) {
+        const margin = Math.max(0, this._shoulder.value);
+        const left = margin;
+        const width = Math.max(0, this._width.value);
+        if (this.floating) {
+            const top = this._dropAt(this._drop.value, height);
+            const tall = Math.max(0, height - top);
+            const crown = Math.max(0, Math.min(this._crown.value, tall / 2, width / 2));
+            const radius = Math.max(0, Math.min(this._radius.value, tall - crown, width / 2));
+            return {left, right: left + width, top, radius, shoulder: 0, crown};
+        }
         const top = Math.min(this._topInset, height);
         // Shoulders and corners must share the part below the top bar; an
         // island without shoulders may round its corners inside the bar.
-        const margin = Math.max(0, this._shoulder.value);
         const shoulder = Math.min(margin, Math.max(0, (height - top) / 2));
-        const left = margin;
-        return {left, right: left + Math.max(0, this._width.value), top, radius: this._bodyRadius(height), shoulder};
+        return {left, right: left + width, top, radius: this._bodyRadius(height), shoulder, crown: 0};
     }
 
     /** Stops the springs and a pending glow redraw. */

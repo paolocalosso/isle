@@ -53,3 +53,28 @@ test('the glass tint runs from clear glass to dark smoked glass, still blurred',
     Theme.setTheme('glass', 0);
     assert.deepEqual(Theme.fill(), clear);
 });
+
+test('a Trilands zone lends its colours where Isle has none of its own', () => {
+    const zone = {fill: [0.2, 0.3, 0.4, 0.8], border: {color: [1, 0.5, 0], width: 2, sides: 'outline'}};
+    Theme.setTheme('black');
+    Theme.setExternal(zone);
+    assert.deepEqual(Theme.fill(), [0.2, 0.3, 0.4, 0.8]);
+    assert.deepEqual(Theme.solid(), [0.2, 0.3, 0.4]);
+    assert.equal(Theme.edge(), null);
+    assert.deepEqual(Theme.border(), zone.border);
+    // Isle's own background and border, set in Settings, come first.
+    Theme.setCustomBackground([0.1, 0.1, 0.1]);
+    Theme.setCustomBorder({color: [0, 1, 0], width: 1, sides: 'bottom'});
+    assert.deepEqual(Theme.fill(), [0.1, 0.1, 0.1, 1]);
+    assert.equal(Theme.border().sides, 'bottom');
+    Theme.setCustomBackground(null);
+    Theme.setCustomBorder(null);
+    // Off the Trilands bar, Isle's own look again.
+    Theme.setExternal(null);
+    assert.deepEqual(Theme.fill(), [0, 0, 0, 1]);
+    assert.equal(Theme.border(), null);
+    // A zone with no background of its own leaves the look's.
+    Theme.setExternal({fill: null, border: null});
+    assert.deepEqual(Theme.fill(), [0, 0, 0, 1]);
+    Theme.setExternal(null);
+});

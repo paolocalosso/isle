@@ -32,6 +32,7 @@ import {refreshClocks} from './wallClock.js';
 import {NotificationCenter} from './notifications.js';
 import {PrivacyMonitor} from './privacy.js';
 import {PeekView} from './peek.js';
+import {DETACH_GAP, detached} from './pillRules.js';
 import * as Playback from './playback.js';
 import {KeyboardWatcher, OsdHook, REACH_PX, TopBar, windowAtTop} from './shell.js';
 import {ShelfHelper} from './shelfHelper.js';
@@ -555,6 +556,8 @@ export class Controller {
 
         this._topBar.connect('height-changed', () => this._updateGeometry());
         this._topBar.connect('style-changed', () => this._updateGeometry());
+        // On a Trilands bar the closed island follows the clock zone's place and colours.
+        this._topBar.connect('pill-changed', () => this._updateGeometry());
         this._topBar.connect('calendar-requested', () => this._toggleFromKeyboard());
         island.connect('key-press-event', (_actor, event) => {
             // A command waiting on the user: Enter runs it, Esc denies it.
@@ -737,10 +740,14 @@ export class Controller {
         // On a black bar the island grows out of it, its shoulders below the
         // bar; on any other it hangs from the top of the screen like a notch.
         this._island.topInset = this._blendsIn ? this._topBar.height : 0;
+        // On a Trilands bar it floats where the clock's zone is, in its colours (see pillRules.js).
+        const floating = this._floating;
+        this._syncZoneLook(floating);
+        this._island.floatTop = floating ? this._pill().top : null;
         this._island.monitor = this._monitor;
         // Without a top bar (another display) the open island's header is its own; in the bar, the bar's height
-        // (the space below the closed island is the closed one's alone).
-        this._expanded.topInset = this._onBar ? this._topBar.height : px(HEADER_WITHOUT_BAR);
+        // (the space below the closed island is the closed one's alone). Opened below a Trilands pill, its own.
+        this._expanded.topInset = this._onBar && !floating ? this._topBar.height : px(HEADER_WITHOUT_BAR);
         this._topBar.clockShown = !this._onBar;
         this._render();
         if (this._monitor !== before)
@@ -909,6 +916,29 @@ export class Controller {
     /** Whether it grows out of a black top bar there. */
     get _blendsIn() {
         return this._onBar && this._topBar.blendsIn;
+    }
+
+    /** Whether it is the centre island of an Open Bar Trilands bar there. */
+    get _floating() {
+        return this._onBar && this._topBar.floating;
+    }
+
+    /** The Trilands pill the closed island is (see TopBar.pill); till the bar is laid out, one as tall as the bar. */
+    _pill() {
+        const round = IN_BAR_RADIUS * uiScale();
+        return this._topBar.pill(this._monitor) ?? {top: 0, height: this._topBar.height, crown: round, radius: round};
+    }
+
+    /** The island in the Trilands zone's colours while it floats there (each where Settings set none of Isle's
+     * own), else in its own; redrawn on a change. */
+    _syncZoneLook(floating) {
+        const look = floating ? this._topBar.zoneLook : null;
+        const key = JSON.stringify(look);
+        if (key === this._zoneLookKey)
+            return;
+        this._zoneLookKey = key;
+        Theme.setExternal(look);
+        this._island.refreshTheme();
     }
 
     // Calendar and AI agents
@@ -1138,27 +1168,36 @@ export class Controller {
         const inBar = this._onBar && this._settings.get_boolean('island-in-top-bar');
         // Closed inside the bar, it leaves the bar's last few pixels free (Settings); open, it fills the bar.
         const band = top - (inBar ? this._topBar.gap : 0);
-        // Before measuring it: inside the bar it is smaller.
-        this._compact.inBar = inBar;
+        // On a Trilands bar: closed, the pill in its middle; open, away below it (see pillRules.js).
+        const floating = this._floating;
+        const pill = floating ? this._pill() : null;
+        const gap = DETACH_GAP * scale;
+        // Before measuring it: inside the bar (or its pill) it is smaller.
+        this._compact.inBar = inBar || floating;
 
         // Alerts hang below the top bar; the open island's header sits in the bar. The compact island
         // either hangs too or sits inside the bar like a notch, covering no window.
         let size, view;
         switch (presentation) {
         case 'expanded':
-            size = {
-                width: this._expanded.preferredWidth,
-                height: (this._onBar ? top : HEADER_WITHOUT_BAR * scale) + (PAGE_HEIGHT + BOTTOM_PADDING) * scale,
-                radius: EXPANDED_RADIUS * scale,
-                shoulder: EXPANDED_SHOULDER * scale,
-            };
+            size = floating
+                ? {width: this._expanded.preferredWidth, ...detached(pill,
+                    (HEADER_WITHOUT_BAR + PAGE_HEIGHT + BOTTOM_PADDING) * scale, EXPANDED_RADIUS * scale, gap)}
+                : {
+                    width: this._expanded.preferredWidth,
+                    height: (this._onBar ? top : HEADER_WITHOUT_BAR * scale) + (PAGE_HEIGHT + BOTTOM_PADDING) * scale,
+                    radius: EXPANDED_RADIUS * scale,
+                    shoulder: EXPANDED_SHOULDER * scale,
+                };
             view = this._expanded;
             break;
         case 'voice': {
             // Like an alert, it hangs below the bar (or near the top of the screen).
             const inset = this._blendsIn ? top : PEEK_TOP_GLASS * scale;
-            size = {width: this._voice.preferredWidth, height: inset + this._voice.fit(), radius: VOICE_RADIUS * scale,
-                shoulder: PEEK_SHOULDER * scale};
+            size = floating
+                ? {width: this._voice.preferredWidth, ...detached(pill, inset + this._voice.fit(), VOICE_RADIUS * scale, gap)}
+                : {width: this._voice.preferredWidth, height: inset + this._voice.fit(), radius: VOICE_RADIUS * scale,
+                    shoulder: PEEK_SHOULDER * scale};
             view = this._voice;
             view.style = `padding-top: ${inset / scale}px;`;
             break;
@@ -1166,25 +1205,31 @@ export class Controller {
         case 'peek': {
             // Off a black bar its room above counts from the screen's top, as much as below.
             const inset = this._blendsIn ? top : 0;
-            size = {width: this._peek.preferredWidth, height: inset + this._peek.preferredHeight, radius: PEEK_RADIUS * scale,
-                shoulder: PEEK_SHOULDER * scale};
+            size = floating
+                ? {width: this._peek.preferredWidth, ...detached(pill, this._peek.preferredHeight, PEEK_RADIUS * scale, gap)}
+                : {width: this._peek.preferredWidth, height: inset + this._peek.preferredHeight,
+                    radius: PEEK_RADIUS * scale, shoulder: PEEK_SHOULDER * scale};
             view = this._peek;
             view.style = `padding-top: ${inset / scale}px;`;
             break;
         }
         default:
-            size = {
-                width: this._compact.preferredWidth,
-                height: inBar ? band : top + this._settings.get_int('notch-depth') * scale,
-                radius: (inBar ? IN_BAR_RADIUS : COMPACT_RADIUS) * scale,
-                shoulder: (inBar ? IN_BAR_SHOULDER : COMPACT_SHOULDER) * scale,
-            };
+            size = floating
+                ? {width: this._compact.preferredWidth, height: pill.height, radius: pill.radius, crown: pill.crown,
+                    shoulder: 0, drop: 0}
+                : {
+                    width: this._compact.preferredWidth,
+                    height: inBar ? band : top + this._settings.get_int('notch-depth') * scale,
+                    radius: (inBar ? IN_BAR_RADIUS : COMPACT_RADIUS) * scale,
+                    shoulder: (inBar ? IN_BAR_SHOULDER : COMPACT_SHOULDER) * scale,
+                };
             view = this._compact;
-            view.style = inBar ? null : `padding-top: ${top / scale}px;`;
+            view.style = inBar || floating ? null : `padding-top: ${top / scale}px;`;
         }
         // An even width: centred on the display to the pixel, as much room on either side.
         size.width = 2 * Math.round(size.width / 2);
-        view.set_size(size.width, size.height);
+        // Opened below a Trilands pill, the view is the shape's height below its drop.
+        view.set_size(size.width, size.height - (size.drop ?? 0));
         if (this._onBar)
             this._topBar.reserveWidth(this._compact.preferredWidth);
         this._island.morph(size, view);

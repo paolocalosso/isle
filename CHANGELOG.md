@@ -6,6 +6,16 @@ All notable changes to Isle are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Centre island of an Open Bar Trilands bar** (local, not upstream). When Open Bar's Trilands style is on
+  (the top bar has the `trilands` class), the closed island is the middle zone itself: a pill in the clock
+  zone's place, with its height, corner radii, background and border (the wallpaper's colour too, with Hypr
+  Paper), instead of a notch hanging from the screen's top. Opened (pages, alerts, the assistant), it comes away
+  below the pill, rounded all round, and springs back into it on closing. Isle then leaves the bar's colour,
+  height and classes to Open Bar. A background or border set in Isle's own Settings still comes first. Without
+  Trilands nothing changes.
+
 ## [1.6.0] - 2026-11-03
 
 Send files between the Shelf and your phone, auto-hide, alerts over full-screen apps, a black top bar beside

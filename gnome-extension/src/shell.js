@@ -6,12 +6,14 @@
 
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Signals from 'resource:///org/gnome/shell/misc/signals.js';
 
 import {clutterBackend, uiScale} from './compat.js';
 import {normalized, restyle} from './panelStyle.js';
+import {pillShape, zoneLook} from './pillRules.js';
 
 // The bar's colour (glass 0% to black 100%) is a declaration in its inline style, which other extensions write
 // too: Isle edits only its own (panelStyle.js) and puts it back if another extension takes it out.
@@ -36,9 +38,14 @@ const PRIMARY_BUTTON = 1;
 export const REACH_PX = 5;
 /** Looked again once a window's animation is over (minimizing, closing), as some signals come as it starts. */
 const WINDOW_SETTLE_MS = 400;
+/** Open Bar's class on the top bar in its Trilands style: three floating islands, the clock's in the middle. */
+const TRILANDS_CLASS = 'trilands';
 
 // Restyles the top bar around the island (black or glass) and hides the clock and its calendar menu.
-// Signals: `height-changed`, `style-changed` (`blendsIn` may have changed), `calendar-requested` (Super+V).
+// Signals: `height-changed`, `style-changed` (`blendsIn` or `floating` may have changed), `calendar-requested`
+// (Super+V), `pill-changed` (floating: the clock zone's place or look changed; see `pill` and `zoneLook`).
+// In Open Bar's Trilands style the bar is Open Bar's: Isle leaves its colour, height and classes alone, and the
+// closed island takes the place of the clock's zone (see pillRules.js).
 export class TopBar extends Signals.EventEmitter {
     /** Hides the clock at once; Super+V comes to Isle unless Settings leaves it to GNOME. */
     constructor(settings) {
@@ -85,6 +92,20 @@ export class TopBar extends Signals.EventEmitter {
 
         this._heightChanged = Main.panel.connect('notify::height', () => this.emit('height-changed'));
 
+        // Open Bar turns Trilands on and off by the bar's classes; the clock's zone moves with its margins and
+        // height, and takes its colours from Open Bar's stylesheet (and from the wallpaper's, through Hypr Paper).
+        this._floating = this.floating;
+        this._pillKey = null;
+        this._pillLater = 0;
+        const queuePill = () => this._queuePill();
+        this._pillWatch = [
+            [Main.panel, Main.panel.connect('notify::style-class', () => this._onPanelClasses())],
+            [Main.panel, Main.panel.connect('notify::allocation', queuePill)],
+            [Main.layoutManager.panelBox, Main.layoutManager.panelBox.connect('notify::allocation', queuePill)],
+            [this._dateMenu, this._dateMenu.connect('notify::allocation', queuePill)],
+            [this._dateMenu, this._dateMenu.connect('style-changed', queuePill)],
+        ];
+
         // The calendar shortcut opens the island instead, and the hidden clock's menu is closed again
         // should anything else open it; unless Super+V is left to GNOME (Settings).
         this._superVChanged = settings.connect('changed::super-v', () => this._syncCalendar());
@@ -99,6 +120,78 @@ export class TopBar extends Signals.EventEmitter {
     /** In stage pixels; it changes with the compact and notch styles. */
     get height() {
         return Main.panel.height;
+    }
+
+    /** Whether the bar is Open Bar's Trilands: the closed island is then the pill in the middle of it. */
+    get floating() {
+        return Main.panel.has_style_class_name(TRILANDS_CLASS);
+    }
+
+    /** Floating, the clock zone the closed island takes the place of (pillRules.js `pillShape`), its `top` from
+     * the top of `monitor`; null when it is not laid out (or not floating). */
+    pill(monitor) {
+        if (!this.floating || !monitor || !this._dateMenu.get_stage())
+            return null;
+        // Where it rests: not where another extension (Hide Top Bar) slides the bar for a moment.
+        const [, slid] = this._dateMenu.get_transformed_position();
+        const y = slid - Main.layoutManager.panelBox.translation_y;
+        const [, height] = this._dateMenu.get_transformed_size();
+        const node = this._dateMenu.peek_theme_node();
+        const radii = node
+            ? [St.Corner.TOPLEFT, St.Corner.TOPRIGHT, St.Corner.BOTTOMRIGHT, St.Corner.BOTTOMLEFT].map(corner =>
+                node.get_border_radius(corner))
+            : [];
+        return pillShape({top: y - monitor.y, height, radii});
+    }
+
+    /** Floating, the clock zone's colours as Open Bar styles it (pillRules.js `zoneLook`); null otherwise. */
+    get zoneLook() {
+        const node = this.floating ? this._dateMenu.peek_theme_node() : null;
+        if (!node)
+            return null;
+        const rgba = color => [color.red, color.green, color.blue, color.alpha];
+        const sides = [St.Side.TOP, St.Side.RIGHT, St.Side.BOTTOM, St.Side.LEFT];
+        return zoneLook({
+            background: rgba(node.get_background_color()),
+            borders: sides.map(side => ({width: node.get_border_width(side), color: rgba(node.get_border_color(side))})),
+        });
+    }
+
+    /** Open Bar may have turned Trilands on or off: the bar is restyled, and the island laid out again. */
+    _onPanelClasses() {
+        const floating = this.floating;
+        if (floating === this._floating)
+            return;
+        this._floating = floating;
+        this._yielded = false;
+        this._syncWindowWatch(false);
+        this._applyStyle();
+        this._pillKey = null;
+        this.emit('style-changed');
+    }
+
+    /** Looks at the clock zone once the frame is laid out (never in the middle of a layout), telling of a change. */
+    _queuePill() {
+        if (this._pillLater || !this.floating)
+            return;
+        this._pillLater = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+            this._pillLater = 0;
+            this._checkPill();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Tells of a change in the clock zone's height, place from the top, corners or colours; not of its width,
+     * which is Isle's own (`reserveWidth`). */
+    _checkPill() {
+        if (!this.floating)
+            return;
+        const monitor = Main.layoutManager.primaryMonitor;
+        const key = JSON.stringify([this.pill(monitor), this.zoneLook]);
+        if (key === this._pillKey)
+            return;
+        this._pillKey = key;
+        this.emit('pill-changed');
     }
 
     /** The space below the closed island inside the bar, in stage pixels: part of `height`. */
@@ -141,13 +234,16 @@ export class TopBar extends Signals.EventEmitter {
 
     /** The bar's opacity in % as shown: black while a window reaches it, if Settings say so. */
     get _shownOpacity() {
+        // Open Bar's own colours on a Trilands bar.
+        if (this.floating)
+            return null;
         return this._windowAtBar ? 100 : this.opacity;
     }
 
     /** Follows the windows while Settings turn the bar black beside them (a see-through or grey bar), else
      * nothing; then shows the bar as they are, unless `show` is false. */
     _syncWindowWatch(show = true) {
-        const wanted = this._settings.get_boolean('top-bar-black-with-windows') && this.opacity < 100;
+        const wanted = this._settings.get_boolean('top-bar-black-with-windows') && this.opacity < 100 && !this.floating;
         if (wanted && !this._windowWatch.length) {
             const sync = () => this._onWindowsChanged();
             this._windowWatch = [
@@ -198,7 +294,7 @@ export class TopBar extends Signals.EventEmitter {
     /** Whether the bar is as black as the island; otherwise the island hangs from the screen's top edge.
      * A glass island never is. */
     get blendsIn() {
-        return this.opacity >= 100 && this._settings.get_string('island-theme') === 'black';
+        return !this.floating && this.opacity >= 100 && this._settings.get_string('island-theme') === 'black';
     }
 
     /** Keeps the top bar's centre clear for the island. */
@@ -221,14 +317,16 @@ export class TopBar extends Signals.EventEmitter {
     _applyStyle() {
         this._blended = this.blendsIn;
         this._syncColor();
-        const inBar = this._settings.get_boolean('island-in-top-bar');
+        // A Trilands bar is Open Bar's: its height, text and hover colours too.
+        const floating = this.floating;
+        const inBar = this._settings.get_boolean('island-in-top-bar') && !floating;
         this._gap = inBar && this._settings.get_boolean('notch-gap') ? GAP_PX : 0;
         // The bar's height changes with these; `height-changed` re-lays out the island.
         setStyleClasses(Main.panel, {
-            [BAR_CLASS]: true,
-            [COMPACT_BAR_CLASS]: this._settings.get_boolean('compact-top-bar'),
+            [BAR_CLASS]: !floating,
+            [COMPACT_BAR_CLASS]: this._settings.get_boolean('compact-top-bar') && !floating,
             [NOTCH_BAR_CLASS]: inBar,
-            [GLASS_BAR_CLASS]: this.opacity < SHADOW_BELOW,
+            [GLASS_BAR_CLASS]: this.opacity < SHADOW_BELOW && !floating,
         });
     }
 
@@ -288,6 +386,11 @@ export class TopBar extends Signals.EventEmitter {
         this._settingsChanged.forEach(id => this._settings.disconnect(id));
         Main.panel.disconnect(this._heightChanged);
         Main.panel.disconnect(this._styleChanged);
+        this._pillWatch.forEach(([source, id]) => source.disconnect(id));
+        this._pillWatch = [];
+        if (this._pillLater)
+            global.compositor.get_laters().remove(this._pillLater);
+        this._pillLater = 0;
         this._unwatchWindows();
         if (this._dragButtonWas === 0 && this._dragGesture.required_button === PRIMARY_BUTTON)
             this._dragGesture.required_button = 0;
