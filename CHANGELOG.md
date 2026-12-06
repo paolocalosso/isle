@@ -15,6 +15,10 @@ All notable changes to Isle are listed here. The format follows
   below the pill, rounded all round, and springs back into it on closing. Isle then leaves the bar's colour,
   height and classes to Open Bar. A background or border set in Isle's own Settings still comes first. Without
   Trilands nothing changes.
+- **Border colour from the wallpaper** (local, not upstream). Settings → Appearance → Border → Colour from
+  wallpaper: the island's border takes the accent colour of the wallpaper on its display, as Hypr Paper gives
+  it, the same colour Open Bar, Rounded Window Corners and Launchpad Search use, and follows it when the
+  wallpaper changes. Without Hypr Paper (or no colour for that display) it keeps the border colour chosen above.
 
 ## [1.6.0] - 2026-11-03
 

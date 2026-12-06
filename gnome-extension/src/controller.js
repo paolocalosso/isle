@@ -33,6 +33,7 @@ import {NotificationCenter} from './notifications.js';
 import {PrivacyMonitor} from './privacy.js';
 import {PeekView} from './peek.js';
 import {DETACH_GAP, detached} from './pillRules.js';
+import {WallpaperColors} from './wallpaper.js';
 import * as Playback from './playback.js';
 import {KeyboardWatcher, OsdHook, REACH_PX, TopBar, windowAtTop} from './shell.js';
 import {ShelfHelper} from './shelfHelper.js';
@@ -295,6 +296,7 @@ export class Controller {
     // The bar and the island appear together: the clock gives way to it in the same frame.
     _buildIsland() {
         this._topBar = new TopBar(this._settings);
+        this._wallpaperColors = new WallpaperColors();
         this._shelf = this._expanded.pageNamed('shelf');
         this._shelfHelper = new ShelfHelper(this._island, this._shelf);
         for (const view of [this._compact, ...this._peeks, this._expanded, this._voice])
@@ -558,6 +560,8 @@ export class Controller {
         this._topBar.connect('style-changed', () => this._updateGeometry());
         // On a Trilands bar the closed island follows the clock zone's place and colours.
         this._topBar.connect('pill-changed', () => this._updateGeometry());
+        // A border in the wallpaper's colour follows Hypr Paper as it changes the wallpaper.
+        this._wallpaperColors.connect('changed', () => this._syncWallpaperAccent());
         this._topBar.connect('calendar-requested', () => this._toggleFromKeyboard());
         island.connect('key-press-event', (_actor, event) => {
             // A command waiting on the user: Enter runs it, Esc denies it.
@@ -743,6 +747,7 @@ export class Controller {
         // On a Trilands bar it floats where the clock's zone is, in its colours (see pillRules.js).
         const floating = this._floating;
         this._syncZoneLook(floating);
+        this._syncWallpaperAccent();
         this._island.floatTop = floating ? this._pill().top : null;
         this._island.monitor = this._monitor;
         // Without a top bar (another display) the open island's header is its own; in the bar, the bar's height
@@ -927,6 +932,18 @@ export class Controller {
     _pill() {
         const round = IN_BAR_RADIUS * uiScale();
         return this._topBar.pill(this._monitor) ?? {top: 0, height: this._topBar.height, crown: round, radius: round};
+    }
+
+    /** The accent of the wallpaper on the island's display, for a border that takes its colour (Settings); redrawn
+     * on a change. */
+    _syncWallpaperAccent() {
+        const accent = this._wallpaperColors.accentFor(this._monitor);
+        const key = JSON.stringify(accent);
+        if (key === this._wallpaperKey)
+            return;
+        this._wallpaperKey = key;
+        Theme.setWallpaperAccent(accent);
+        this._island?.refreshTheme();
     }
 
     /** The island in the Trilands zone's colours while it floats there (each where Settings set none of Isle's
@@ -2776,6 +2793,8 @@ export class Controller {
 
     /** Turns Isle off: agents' asks go back to their terminals, then all it built is torn down. */
     destroy() {
+        this._wallpaperColors?.destroy();
+        this._wallpaperColors = null;
         this._customLook?.destroy();
         this._customLook = null;
         // Failed to start: what it built went then.

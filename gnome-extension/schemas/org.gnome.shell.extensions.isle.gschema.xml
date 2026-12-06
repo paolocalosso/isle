@@ -431,5 +431,10 @@
       <summary>Where the border runs</summary>
       <description>bottom: along the bottom, fading round the corners. outline: the whole outline below the screen's top.</description>
     </key>
+    <key name="custom-border-wallpaper" type="b">
+      <default>false</default>
+      <summary>Border colour from the wallpaper</summary>
+      <description>The border takes the accent colour of the wallpaper on the island's display, as Hypr Paper gives it (the colour Open Bar, Rounded Window Corners and Launchpad Search use too). Without Hypr Paper, custom-border-color.</description>
+    </key>
   </schema>
 </schemalist>

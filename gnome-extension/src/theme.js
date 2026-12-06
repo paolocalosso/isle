@@ -54,6 +54,14 @@ let customBorder = null;
 /** The look of the bar the island sits in (pillRules.js `zoneLook`: {fill, border}), or null. */
 let external = null;
 
+/** The accent of the wallpaper under the island (wallpaper.js), RGB 0..1, or null. */
+let wallpaperAccent = null;
+
+/** Sets the wallpaper's accent under the island, for a border of one's own that takes its colour from it. */
+export function setWallpaperAccent(rgb) {
+    wallpaperAccent = rgb ? [...rgb] : null;
+}
+
 /** Sets the island's own border, or null for none. */
 export function setCustomBorder(border) {
     customBorder = border && border.width > 0 ? {...border, color: [...border.color]} : null;
@@ -68,8 +76,11 @@ export function setExternal(look) {
     } : null;
 }
 
-/** The island's own border (see `setCustomBorder`), else the bar's (see `setExternal`), or null. */
+/** The island's own border (see `setCustomBorder`; in the wallpaper's accent if it says `fromWallpaper` and there is
+ * one, else in its own colour), else the bar's (see `setExternal`), or null. */
 export function border() {
+    if (customBorder?.fromWallpaper && wallpaperAccent)
+        return {...customBorder, color: [...wallpaperAccent]};
     return customBorder ?? external?.border ?? null;
 }
 

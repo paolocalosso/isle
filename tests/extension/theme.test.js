@@ -78,3 +78,18 @@ test('a Trilands zone lends its colours where Isle has none of its own', () => {
     assert.deepEqual(Theme.fill(), [0, 0, 0, 1]);
     Theme.setExternal(null);
 });
+
+test('a border from the wallpaper takes its accent, else keeps its own colour', () => {
+    Theme.setCustomBorder({color: [1, 1, 1], width: 2, sides: 'outline', fromWallpaper: true});
+    assert.deepEqual(Theme.border().color, [1, 1, 1]);
+    Theme.setWallpaperAccent([0.5, 0.25, 0]);
+    assert.deepEqual(Theme.border().color, [0.5, 0.25, 0]);
+    assert.equal(Theme.border().width, 2);
+    // Not asked for: its own colour, whatever the wallpaper.
+    Theme.setCustomBorder({color: [1, 1, 1], width: 2, sides: 'outline', fromWallpaper: false});
+    assert.deepEqual(Theme.border().color, [1, 1, 1]);
+    // No border of one's own: the accent alone draws none.
+    Theme.setCustomBorder(null);
+    assert.equal(Theme.border(), null);
+    Theme.setWallpaperAccent(null);
+});

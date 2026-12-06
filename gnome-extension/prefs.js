@@ -860,6 +860,10 @@ function customLookGroup(settings) {
     const borderColour = colourRow('custom-border-color', 'Border colour', 'Any colour, independent of the others');
     settings.bind('custom-border', borderColour, 'sensitive', Gio.SettingsBindFlags.GET);
     group.add(borderColour);
+    const borderWallpaper = switchRow(settings, 'custom-border-wallpaper', 'Colour from wallpaper',
+        'The wallpaper\u2019s accent from Hypr Paper, as Open Bar and the window corners use; else the colour above');
+    settings.bind('custom-border', borderWallpaper, 'sensitive', Gio.SettingsBindFlags.GET);
+    group.add(borderWallpaper);
     const borderSides = choiceRow(settings, 'custom-border-sides', 'Border sides', 'Where the border runs', [
         ['bottom', 'Bottom only'],
         ['outline', 'Whole outline'],
@@ -869,7 +873,7 @@ function customLookGroup(settings) {
 
     const reset = new Adw.ButtonRow({title: 'Reset font, colours and border'});
     reset.connect('activated', () => ['custom-font', 'custom-colors', 'custom-background', 'custom-foreground',
-        'custom-border', 'custom-border-width', 'custom-border-color', 'custom-border-sides']
+        'custom-border', 'custom-border-width', 'custom-border-color', 'custom-border-sides', 'custom-border-wallpaper']
         .forEach(key => settings.reset(key)));
     group.add(reset);
 
