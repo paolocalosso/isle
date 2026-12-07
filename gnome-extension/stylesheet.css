@@ -272,6 +272,8 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .isle-corner-close:hover { color: #ffffff; background-color: #4a4a4e; }
+/* Local patch (OPR): the × beside the alert's capsule, on its left (controller.js `_placeSideClose`). */
+.isle-side-close { width: 24px; height: 24px; border-radius: 12px; }
 .isle-corner-close:active { background-color: #5a5a5e; }
 .isle-peek-answered { spacing: 6px; padding-top: 9px; }
 .isle-peek-answered-text { font-size: 12px; font-weight: 600; }

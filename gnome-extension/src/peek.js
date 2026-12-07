@@ -467,6 +467,11 @@ export const PeekView = GObject.registerClass({
         this._answerTimer = 0;
     }
 
+    /** Whether the alert on show has use for a ×. */
+    get closable() {
+        return Boolean(this._closable);
+    }
+
     /** Shows the × on the icon, under the pointer, unless the alert has no use for one. */
     showClose(shown) {
         revealClose(this._close, shown && this._closable);

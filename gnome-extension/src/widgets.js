@@ -250,6 +250,15 @@ export function cornerClose(onClick, {out = 8} = {}) {
     return button;
 }
 
+/** A round × of its own, beside an alert's capsule rather than on its icon (placed by the controller): the
+ * island clips what it holds, so outside it the × is chrome of its own. Faded out and untouchable until shown. */
+export function sideClose(onClick) {
+    const button = iconButton('isle-close-symbolic', 'isle-corner-close isle-side-close', onClick,
+        {size: 10, accessibleName: 'Close'});
+    button.set({opacity: 0, reactive: false, can_focus: false, track_hover: true});
+    return button;
+}
+
 /** Fades a `cornerClose` × in or out. */
 export function revealClose(button, shown) {
     if (shown === Boolean(button._shown))

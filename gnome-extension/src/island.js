@@ -453,6 +453,14 @@ export const Island = GObject.registerClass({
         };
     }
 
+    /** The shape's body as drawn right now, in stage px: `{x, y, width, height}`. */
+    bodyRect() {
+        const [left, top] = this.get_transformed_position();
+        const height = Math.max(0, this._height.value);
+        const box = this._box(height);
+        return {x: left + box.left, y: top + box.top, width: box.right - box.left, height: Math.max(0, height - box.top)};
+    }
+
     /** Whether the island's shape, as it is right now, covers `rect`. */
     covers({x, y, width, height}) {
         const [left, top] = this.get_transformed_position();

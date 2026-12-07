@@ -50,7 +50,7 @@ import {UsagePage} from './pages/usage.js';
 import {ReminderWatcher} from './reminders.js';
 import * as Theme from './theme.js';
 import {CustomLook} from './custom.js';
-import {retintIcons} from './widgets.js';
+import {retintIcons, revealClose, sideClose} from './widgets.js';
 import {GREETING, InstalledApps, UNDO_MS, VoiceView, stopUnit, actionTypes, aiSettings, openSetUp, openSignIn, runActions, signInHint, stopPending, voiceContext} from './voice.js';
 import {autoHide, revealBand} from './visibilityRules.js';
 import {TextWriter} from './writer.js';
@@ -58,6 +58,10 @@ import {TextWriter} from './writer.js';
 /** While the pointer rests before the island opens (Settings: hover-delay), it moves at most this far (CSS px). */
 const REST_DISTANCE_PX = 10;
 /** The views and pages are laid out ahead this long after starting, a step at a time (see `_warmUp`). */
+/** Local patch (OPR): gap (CSS px) between the alert's capsule and the × beside it, and how long (ms) the × stays
+ * once the pointer left the capsule, to reach it. */
+const SIDE_CLOSE_GAP = 6;
+const SIDE_CLOSE_GRACE_MS = 400;
 const WARM_START_MS = 3000;
 const WARM_STEP_MS = 60;
 // A ring alert's parts, the alert views' warm-up (see `_warmUp`). Its words are blank, figure spaces as wide
@@ -303,6 +307,11 @@ export class Controller {
             this._island.addView(view);
         Main.layoutManager.addChrome(this._island, this._chromeParams());
         this._chrome = this._chromeParams();
+        // Local patch (OPR): the alerts' × beside the capsule, on its left, instead of on the icon.
+        this._sideClose = sideClose(() => this._alert && !this._expandWanted && this._dismissAlert(true));
+        Main.layoutManager.addChrome(this._sideClose, {...this._chromeParams()});
+        this._sideClose.connect('notify::hover', () => this._syncClose());
+        this._island.connect('geometry-changed', () => this._placeSideClose());
         // GNOME Shell shutting down takes the island with the stage, Isle still on, and GNOME 51 runs on a
         // moment after: nothing of Isle's may run on it then.
         this._island.connect('destroy', () => {
@@ -881,6 +890,10 @@ export class Controller {
         Main.layoutManager.untrackChrome(this._island);
         // A copy: GNOME fills in its defaults on what it is given.
         Main.layoutManager.trackChrome(this._island, {...params});
+        if (this._sideClose) {
+            Main.layoutManager.untrackChrome(this._sideClose);
+            Main.layoutManager.trackChrome(this._sideClose, {...params});
+        }
     }
 
     /** Whether the top bar over the island is away: hidden or slid off the screen by another extension. */
@@ -1461,7 +1474,45 @@ export class Controller {
         const on = this._pointerOn;
         this._voice.pointerOn = on && this._presentation === 'voice';
         const opens = this._settings.get_string('open-on') === 'hover' && !this._alertHoldsHover;
-        this._peek.showClose(on && this._presentation === 'peek' && !opens);
+        // Local patch (OPR): the × is beside the capsule (see `_showSideClose`), none on the icon.
+        this._peek.showClose(false);
+        this._showSideClose((on || Boolean(this._sideClose?.hover)) && this._presentation === 'peek' && !opens &&
+            this._peek.closable);
+    }
+
+    /** Local patch (OPR): fades the × beside the capsule in, or out a moment after the pointer left, so it can
+     * cross the gap from the capsule to it. */
+    _showSideClose(shown) {
+        const button = this._sideClose;
+        if (!button)
+            return;
+        if (this._sideCloseHideId) {
+            GLib.source_remove(this._sideCloseHideId);
+            this._sideCloseHideId = 0;
+        }
+        if (shown) {
+            this._placeSideClose(true);
+            revealClose(button, true);
+        } else if (button._shown) {
+            this._sideCloseHideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SIDE_CLOSE_GRACE_MS, () => {
+                this._sideCloseHideId = 0;
+                if (!button.hover)
+                    revealClose(button, false);
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    }
+
+    /** Local patch (OPR): the × beside the capsule, on its left and centred on its height, following it as it moves. */
+    _placeSideClose(force = false) {
+        const button = this._sideClose;
+        if (!button || (!force && !button._shown && button.opacity === 0))
+            return;
+        const body = this._island.bodyRect();
+        const [, width] = button.get_preferred_width(-1);
+        const [, height] = button.get_preferred_height(width);
+        button.set_position(Math.round(body.x - px(SIDE_CLOSE_GAP) - width),
+            Math.round(body.y + (body.height - height) / 2));
     }
 
     /** An alert with buttons (Join, Allow…), or one that opens no page (the assistant's answer), is on show: the
@@ -2857,6 +2908,11 @@ export class Controller {
         this._focusMode.destroy();
 
         // The views listen to the services below, so they go first.
+        if (this._sideCloseHideId)
+            GLib.source_remove(this._sideCloseHideId);
+        this._sideCloseHideId = 0;
+        this._sideClose?.destroy();
+        this._sideClose = null;
         this._island.destroy();
         this._writer.destroy();
         this._installedApps.destroy();
