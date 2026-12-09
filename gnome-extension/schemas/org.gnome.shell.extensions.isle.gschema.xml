@@ -100,6 +100,16 @@
       <summary>Auto-hide the closed island</summary>
       <description>off: always shown. always: hides once the pointer has been off it a while. top-bar: hides and comes back with a top bar another extension hides. windows: hides while an app's window reaches the top (maximized, tiled or moved up there). Hidden, alerts, the open island and the assistant still show; pointing at its place in the top bar brings it back.</description>
     </key>
+    <key name="close-on" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="leave"/>
+        <choice value="click"/>
+      </choices>
+      <default>'auto'</default>
+      <summary>How the open island closes</summary>
+      <description>leave: as the pointer leaves it. click: only on a click elsewhere (or Esc). auto: click when the island hides with the top bar, else leave.</description>
+    </key>
     <key name="auto-hide-delay" type="i">
       <range min="1" max="60"/>
       <default>3</default>

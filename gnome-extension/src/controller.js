@@ -52,7 +52,7 @@ import * as Theme from './theme.js';
 import {CustomLook} from './custom.js';
 import {retintIcons, revealClose, sideClose} from './widgets.js';
 import {GREETING, InstalledApps, UNDO_MS, VoiceView, stopUnit, actionTypes, aiSettings, openSetUp, openSignIn, runActions, signInHint, stopPending, voiceContext} from './voice.js';
-import {autoHide, revealBand} from './visibilityRules.js';
+import {autoHide, closeOpenOn, revealBand} from './visibilityRules.js';
 import {TextWriter} from './writer.js';
 
 /** While the pointer rests before the island opens (Settings: hover-delay), it moves at most this far (CSS px). */
@@ -1770,6 +1770,20 @@ export class Controller {
         if (this._voiceOpen)
             this._closeVoice();
         this._render();
+        // Local patch (OPR): set to close on a click elsewhere, it holds itself open as Super+V does: the
+        // pointer leaving changes nothing, a click elsewhere or Esc closes it (see `_setKeyboard`).
+        if (this._closesOnClick)
+            this._setKeyboard(true);
+    }
+
+    /** Local patch (OPR): whether the open island waits for a click elsewhere rather than the pointer leaving
+     * (Settings' close-on; see visibilityRules.js). Not while a file is dragged onto the shelf: a grab would end
+     * the drag. */
+    get _closesOnClick() {
+        return closeOpenOn({
+            closeOn: this._settings.get_string('close-on'),
+            autoHideMode: this._settings.get_string('auto-hide'),
+        }) === 'click' && this._expandWanted && !this._shelf.dropping && this._island.visible;
     }
 
     /** Closes the open island or the assistant, then shows what waited. */

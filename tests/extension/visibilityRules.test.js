@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {autoHide, revealBand} from '../../gnome-extension/src/visibilityRules.js';
+import {autoHide, closeOpenOn, revealBand} from '../../gnome-extension/src/visibilityRules.js';
 
 const closed = {mode: 'always', presentation: 'compact', visible: true, hovered: false, fullscreen: false,
     barHidden: false, windowAtTop: false};
@@ -48,4 +48,12 @@ test('the hidden island takes the pointer only where it can come back from', () 
     assert.equal(revealBand({mode: 'windows', fullscreen: false, barHeight: 0, edge: 2}), 2);
     assert.equal(revealBand({mode: 'always', fullscreen: true, barHeight: 32, edge: 2}), 0);
     assert.equal(revealBand({mode: 'top-bar', fullscreen: false, barHeight: 32, edge: 2}), 0);
+});
+
+test('the open island closes on a click elsewhere with a bar that hides, else as the pointer leaves', () => {
+    assert.equal(closeOpenOn({closeOn: 'auto', autoHideMode: 'top-bar'}), 'click');
+    for (const mode of ['off', 'always', 'windows'])
+        assert.equal(closeOpenOn({closeOn: 'auto', autoHideMode: mode}), 'leave');
+    assert.equal(closeOpenOn({closeOn: 'leave', autoHideMode: 'top-bar'}), 'leave');
+    assert.equal(closeOpenOn({closeOn: 'click', autoHideMode: 'off'}), 'click');
 });

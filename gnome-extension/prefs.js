@@ -408,6 +408,12 @@ export default class IslePreferences extends ExtensionPreferences {
         hideDelay.connect('destroy', () => settings.disconnect(waitsChanged));
         waits();
         look.add(hideDelay);
+        // Local patch (OPR): with a bar that hides, the pointer leaving is no reason to close the open island.
+        look.add(choiceRow(settings, 'close-on', 'Close the open island', 'When it goes back to the closed island', [
+            ['auto', 'Automatic (click elsewhere with the top bar)'],
+            ['leave', 'When the pointer leaves'],
+            ['click', 'On a click elsewhere'],
+        ]));
         page.add(look);
         page.add(customLookGroup(settings));
         page.add(pagesGroup(settings, window));

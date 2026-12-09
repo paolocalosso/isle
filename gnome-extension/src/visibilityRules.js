@@ -24,3 +24,12 @@ export function revealBand({mode, fullscreen, barHeight, edge}) {
         return 0;
     return Math.max(barHeight, edge);
 }
+
+/** Local patch (OPR): how the open island closes for Settings' `closeOn` (auto, leave or click): 'leave' as the
+ * pointer goes, or 'click' only on a click elsewhere (or Esc). auto is click with a bar that hides (`autoHideMode`
+ * top-bar), where the pointer leaving the island is how the bar goes too. */
+export function closeOpenOn({closeOn, autoHideMode}) {
+    if (closeOn === 'leave' || closeOn === 'click')
+        return closeOn;
+    return autoHideMode === 'top-bar' ? 'click' : 'leave';
+}
