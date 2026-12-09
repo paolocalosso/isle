@@ -839,6 +839,7 @@ export class Controller {
     _syncAutoHide(restart = false) {
         if (this._destroying)
             return;
+        this._followBar();
         if (restart)
             this._cancel('auto-hide');
         const {when, band} = this._autoHideState();
@@ -861,9 +862,25 @@ export class Controller {
         });
     }
 
+    /** Local patch (OPR): with auto-hide "with the top bar", the closed island in the bar slides with it, frame by
+     * frame, as Hide Top Bar moves it (panelBox's notify::y, see `_scanoutWatches`): it no longer waits, still in
+     * place, for the bar to be gone before fading, nor shows before the bar is back. Open, alerts and the assistant
+     * stay put. */
+    _followBar() {
+        const follow = this._onBar && this._presentation === 'compact' &&
+            this._settings.get_string('auto-hide') === 'top-bar';
+        const dy = follow ? Math.round(this._topBar.barOffset) : 0;
+        if (dy === this._island.translation_y)
+            return;
+        this._island.translation_y = dy;
+        this._placeSideClose();
+    }
+
     /** Fades the island out or back (see Island.setAutoHidden). */
     _setAutoHidden(hidden, band = 0) {
-        this._island.setAutoHidden(hidden, band);
+        // Local patch (OPR): sliding with the bar (see `_followBar`), it comes and goes at once, no fade.
+        const slides = this._onBar && this._settings.get_string('auto-hide') === 'top-bar';
+        this._island.setAutoHidden(hidden, band, {animate: !slides});
         if (hidden === this._autoHidden)
             return;
         this._autoHidden = hidden;

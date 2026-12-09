@@ -102,6 +102,9 @@ export class TopBar extends Signals.EventEmitter {
             [Main.panel, Main.panel.connect('notify::style-class', () => this._onPanelClasses())],
             [Main.panel, Main.panel.connect('notify::allocation', queuePill)],
             [Main.layoutManager.panelBox, Main.layoutManager.panelBox.connect('notify::allocation', queuePill)],
+            // Local patch (OPR): looked at again once the bar is back at rest (see `_checkPill`).
+            [Main.layoutManager.panelBox, Main.layoutManager.panelBox.connect('notify::y', queuePill)],
+            [Main.layoutManager.panelBox, Main.layoutManager.panelBox.connect('notify::mapped', queuePill)],
             [this._dateMenu, this._dateMenu.connect('notify::allocation', queuePill)],
             [this._dateMenu, this._dateMenu.connect('style-changed', queuePill)],
         ];
@@ -132,29 +135,58 @@ export class TopBar extends Signals.EventEmitter {
     pill(monitor) {
         if (!this.floating || !monitor || !this._dateMenu.get_stage())
             return null;
-        // Where it rests: not where another extension (Hide Top Bar) slides the bar for a moment.
-        const [, slid] = this._dateMenu.get_transformed_position();
-        const y = slid - Main.layoutManager.panelBox.translation_y;
-        const [, height] = this._dateMenu.get_transformed_size();
-        const node = this._dateMenu.peek_theme_node();
-        const radii = node
-            ? [St.Corner.TOPLEFT, St.Corner.TOPRIGHT, St.Corner.BOTTOMRIGHT, St.Corner.BOTTOMLEFT].map(corner =>
-                node.get_border_radius(corner))
-            : [];
-        return pillShape({top: y - monitor.y, height, radii});
+        // Local patch (OPR): hidden or sliding (Hide Top Bar), the clock zone's size and style may be stale: what
+        // it was at rest stays, for every reader (the island closing while the bar is away included).
+        let zone = this._atRest || !this._restZone ? null : this._restZone;
+        if (!zone) {
+            // Where it rests: not where another extension (Hide Top Bar) slides the bar for a moment. Local patch
+            // (OPR): Hide Top Bar eases the box's y, not its translation, so the whole slide comes off (`barOffset`).
+            const [, slid] = this._dateMenu.get_transformed_position();
+            const [, height] = this._dateMenu.get_transformed_size();
+            const node = this._dateMenu.peek_theme_node();
+            const radii = node
+                ? [St.Corner.TOPLEFT, St.Corner.TOPRIGHT, St.Corner.BOTTOMRIGHT, St.Corner.BOTTOMLEFT].map(corner =>
+                    node.get_border_radius(corner))
+                : [];
+            zone = {y: slid - this.barOffset, height, radii};
+            if (this._atRest)
+                this._restZone = zone;
+        }
+        return pillShape({top: zone.y - monitor.y, height: zone.height, radii: zone.radii});
+    }
+
+    /** Local patch (OPR): whether the bar is shown and at rest, so the clock zone can be measured. */
+    get _atRest() {
+        return Main.layoutManager.panelBox.mapped && this.barOffset >= 0;
+    }
+
+    /** Local patch (OPR): how far (stage px, 0 or less) another extension has slid the bar up from where it rests at
+     * the top of the primary display: Hide Top Bar eases the box's y, others its translation. */
+    get barOffset() {
+        const box = Main.layoutManager.panelBox;
+        const rest = Main.layoutManager.primaryMonitor?.y ?? 0;
+        return Math.min(0, box.get_transformed_position()[1] - rest);
     }
 
     /** Floating, the clock zone's colours as Open Bar styles it (pillRules.js `zoneLook`); null otherwise. */
     get zoneLook() {
-        const node = this.floating ? this._dateMenu.peek_theme_node() : null;
+        if (!this.floating)
+            return null;
+        // Local patch (OPR): as `pill`, what it was at rest while the bar is away.
+        if (!this._atRest && this._restLook !== undefined)
+            return this._restLook;
+        const node = this._dateMenu.peek_theme_node();
         if (!node)
             return null;
         const rgba = color => [color.red, color.green, color.blue, color.alpha];
         const sides = [St.Side.TOP, St.Side.RIGHT, St.Side.BOTTOM, St.Side.LEFT];
-        return zoneLook({
+        const look = zoneLook({
             background: rgba(node.get_background_color()),
             borders: sides.map(side => ({width: node.get_border_width(side), color: rgba(node.get_border_color(side))})),
         });
+        if (this._atRest)
+            this._restLook = look;
+        return look;
     }
 
     /** Open Bar may have turned Trilands on or off: the bar is restyled, and the island laid out again. */
@@ -163,6 +195,8 @@ export class TopBar extends Signals.EventEmitter {
         if (floating === this._floating)
             return;
         this._floating = floating;
+        this._restZone = null; // Local patch (OPR): measured again
+        this._restLook = undefined;
         this._yielded = false;
         this._syncWindowWatch(false);
         this._applyStyle();
@@ -185,6 +219,9 @@ export class TopBar extends Signals.EventEmitter {
      * which is Isle's own (`reserveWidth`). */
     _checkPill() {
         if (!this.floating)
+            return;
+        // Local patch (OPR): hidden or sliding, `pill` and `zoneLook` give what they were at rest: nothing to tell.
+        if (!this._atRest)
             return;
         const monitor = Main.layoutManager.primaryMonitor;
         const key = JSON.stringify([this.pill(monitor), this.zoneLook]);

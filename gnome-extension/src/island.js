@@ -513,18 +513,19 @@ export const Island = GObject.registerClass({
 
     /** Fades the closed island away for auto-hide (its view hidden then, so nothing ticks unseen), or back.
      * Hidden, only its top `band` px take the pointer (see `vfunc_pick`). */
-    setAutoHidden(hidden, band = 0) {
+    setAutoHidden(hidden, band = 0, {animate = true} = {}) {
         this._band = band;
         if (hidden === this._autoHidden)
             return;
         this._autoHidden = hidden;
         this.remove_transition('opacity');
-        if (!St.Settings.get().enable_animations) {
+        // Local patch (OPR): `animate` false when it slides away with the bar instead (controller `_followBar`).
+        if (!animate || !St.Settings.get().enable_animations) {
             this.opacity = hidden ? 0 : 255;
             if (hidden)
                 this._view?.hide();
             else
-                this._view?.show();
+                this._settleViews();
             return;
         }
         if (hidden) {
@@ -539,8 +540,30 @@ export const Island = GObject.registerClass({
             });
             return;
         }
-        this._view?.show();
+        this._settleViews();
         this.ease({opacity: 255, duration: AUTO_HIDE_FADE, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+    }
+
+    /** Local patch (OPR): coming back from auto-hide, the view shown at full, and a cross-fade left half-way ended.
+     * Slid off the screen with the bar, the island is on no display, and Clutter moves no transition of it there:
+     * one closing the island meanwhile stayed with the clock see-through and the pages' view on top. */
+    _settleViews() {
+        for (const view of this._views) {
+            if (view === this._view) {
+                if (view.get_transition('opacity')) {
+                    view.remove_all_transitions();
+                    view.opacity = 255;
+                    slideBy(view, 'y', 0, 0);
+                    slideBy(view, 'x', 0, 0);
+                }
+                view.show();
+            } else if (view.visible && view.get_transition('opacity')) {
+                view.remove_all_transitions();
+                view.opacity = 0;
+                view.hide();
+                slideBy(view, 'y', 0, 0);
+            }
+        }
     }
 
     /** Faded away, the island leaves what is under it to the pointer: only its top band brings it back. */
