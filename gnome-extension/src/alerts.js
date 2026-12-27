@@ -599,8 +599,9 @@ export function agentAsks(request, look, answer) {
     };
 }
 
-/** An AI agent finished ({provider, project, message: its last words}); `show` brings its window up. */
-export function agentDone(event, look, show) {
+/** An AI agent finished ({provider, project, message: its last words}); `show` brings its window up; `lit`, it
+ * glows green (Settings). */
+export function agentDone(event, look, show, lit) {
     const summary = firstSentence(event.message) || 'Finished';
     return {
         key: `agent:${event.provider}:${event.session || event.project}`,
@@ -610,6 +611,8 @@ export function agentDone(event, look, show) {
         subtitle: `${[event.project, AGENT_APPS[event.provider]].filter(Boolean).join(' · ')} finished`,
         tone: 'good',
         get glow() {
+            if (!lit)
+                return null;
             return Theme.translucent() ? GLASS_DONE_GLOW : DONE_GLOW;
         },
         actions: [

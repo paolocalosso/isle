@@ -35,6 +35,11 @@
       <summary>Glass tint</summary>
       <description>With the Glass look: how dark the glass is, from 0 (clear, what is behind shows through) to 100 (dark frosted glass). Still blurred either way.</description>
     </key>
+    <key name="popup-background" type="b">
+      <default>true</default>
+      <summary>Open island like Blur my Shell's popups</summary>
+      <description>With the Glass look: the opened island takes the blur, brightness and colour Blur my Shell gives GNOME's popups; closed, it keeps its own background, or an Open Bar Trilands bar's. Without Blur my Shell's popup blur nothing changes.</description>
+    </key>
     <key name="top-bar-opacity" type="i">
       <range min="0" max="100"/>
       <default>0</default>
@@ -204,6 +209,11 @@
       <default>true</default>
       <summary>Answer Claude Code from the island</summary>
       <description>When on, Isle adds a hook to Claude Code's settings so it hears when Claude needs you or is done; off removes it.</description>
+    </key>
+    <key name="agent-done-glow" type="b">
+      <default>false</default>
+      <summary>Glow when an AI agent finishes</summary>
+      <description>When on, the alert that an AI agent is done glows green; off, it looks like any other alert. One that asks for permission always glows.</description>
     </key>
     <key name="agent-alerts-codex" type="b">
       <default>true</default>

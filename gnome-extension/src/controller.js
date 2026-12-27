@@ -33,6 +33,7 @@ import {NotificationCenter} from './notifications.js';
 import {PrivacyMonitor} from './privacy.js';
 import {PeekView} from './peek.js';
 import {DETACH_GAP, detached} from './pillRules.js';
+import {PopupStyle} from './popups.js';
 import {WallpaperColors} from './wallpaper.js';
 import * as Playback from './playback.js';
 import {KeyboardWatcher, OsdHook, REACH_PX, TopBar, windowAtTop} from './shell.js';
@@ -50,7 +51,7 @@ import {UsagePage} from './pages/usage.js';
 import {ReminderWatcher} from './reminders.js';
 import * as Theme from './theme.js';
 import {CustomLook} from './custom.js';
-import {retintIcons, revealClose, sideClose} from './widgets.js';
+import {retintIcons, placeSideClose, revealClose, sideClose} from './widgets.js';
 import {GREETING, InstalledApps, UNDO_MS, VoiceView, stopUnit, actionTypes, aiSettings, openSetUp, openSignIn, runActions, signInHint, stopPending, voiceContext} from './voice.js';
 import {autoHide, closeOpenOn, revealBand} from './visibilityRules.js';
 import {TextWriter} from './writer.js';
@@ -301,6 +302,7 @@ export class Controller {
     _buildIsland() {
         this._topBar = new TopBar(this._settings);
         this._wallpaperColors = new WallpaperColors();
+        this._popupStyle = new PopupStyle();
         this._shelf = this._expanded.pageNamed('shelf');
         this._shelfHelper = new ShelfHelper(this._island, this._shelf);
         for (const view of [this._compact, ...this._peeks, this._expanded, this._voice])
@@ -571,6 +573,9 @@ export class Controller {
         this._topBar.connect('pill-changed', () => this._updateGeometry());
         // A border in the wallpaper's colour follows Hypr Paper as it changes the wallpaper.
         this._wallpaperColors.connect('changed', () => this._syncWallpaperAccent());
+        // The open island follows the look Blur my Shell gives the popups.
+        this._popupStyle.connect('changed', () => this._syncPopupLook());
+        this._settingsChanged.push(this._settings.connect('changed::popup-background', () => this._syncPopupLook()));
         this._topBar.connect('calendar-requested', () => this._toggleFromKeyboard());
         island.connect('key-press-event', (_actor, event) => {
             // A command waiting on the user: Enter runs it, Esc denies it.
@@ -757,6 +762,7 @@ export class Controller {
         const floating = this._floating;
         this._syncZoneLook(floating);
         this._syncWallpaperAccent();
+        this._syncPopupLook();
         this._island.floatTop = floating ? this._pill().top : null;
         this._island.monitor = this._monitor;
         // Without a top bar (another display) the open island's header is its own; in the bar, the bar's height
@@ -988,6 +994,18 @@ export class Controller {
         this._island.refreshTheme();
     }
 
+    /** The open island on glass in the look Blur my Shell gives GNOME's popups, unless Settings say not; redrawn on a
+     * change. */
+    _syncPopupLook() {
+        const look = this._settings.get_boolean('popup-background') ? this._popupStyle.look(uiScale()) : null;
+        const key = JSON.stringify(look);
+        if (key === this._popupKey)
+            return;
+        this._popupKey = key;
+        Theme.setPopup(look);
+        this._island?.refreshTheme();
+    }
+
     // Calendar and AI agents
 
     /** The calendar alarms, as Settings say (see `CalendarPage.alarmLead`). */
@@ -1173,7 +1191,7 @@ export class Controller {
         if (window && window === global.display.focus_window)
             return;
         const show = window ? () => Main.activateWindow(window) : null;
-        this._post(event.kind === 'done' ? Alerts.agentDone(event, this._botLook, show) : Alerts.agent(event, show));
+        this._post(event.kind === 'done' ? Alerts.agentDone(event, this._botLook, show, this._settings.get_boolean('agent-done-glow')) : Alerts.agent(event, show));
     }
 
     /** The window (a terminal, VS Code) the agent runs in: one of the hook's parent processes (`pids`), else the
@@ -1528,8 +1546,8 @@ export class Controller {
         const body = this._island.bodyRect();
         const [, width] = button.get_preferred_width(-1);
         const [, height] = button.get_preferred_height(width);
-        button.set_position(Math.round(body.x - px(SIDE_CLOSE_GAP) - width),
-            Math.round(body.y + (body.height - height) / 2));
+        placeSideClose(button, Math.round(body.x - px(SIDE_CLOSE_GAP) - width),
+            Math.round(body.y + (body.height - height) / 2), this._island.glassState);
     }
 
     /** An alert with buttons (Join, Allow…), or one that opens no page (the assistant's answer), is on show: the
@@ -2877,6 +2895,8 @@ export class Controller {
     destroy() {
         this._wallpaperColors?.destroy();
         this._wallpaperColors = null;
+        this._popupStyle?.destroy();
+        this._popupStyle = null;
         this._customLook?.destroy();
         this._customLook = null;
         // Failed to start: what it built went then.

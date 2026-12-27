@@ -33,6 +33,8 @@ const ROOM_SLACK = 16;
 const GLASS_GLOW_REACH = 4;
 /** Up to this tall the glass keeps its colour down (a closed island, an alert); from the next, it is open. */
 const GLASS_CLOSED = 48, GLASS_OPEN = 140;
+/** Floating, how far below the pill's top (CSS px) the opened shape is out of the bar, in the open island's look. */
+const AWAY = 24;
 
 /** How long a tint takes to come and go: a wash, and a glow (which lingers out). */
 const TINT_FADE = {wash: [450, 450], glow: [380, 1100], aura: [300, 500]};
@@ -342,6 +344,14 @@ export const Island = GObject.registerClass({
         return this.floating ? Math.min(Math.max(0, value), Math.max(0, height)) : 0;
     }
 
+    /** How far it has gone from the closed look (0) to the open one (1), `height` tall: floating, as it comes out of
+     * the bar; else as it grows. */
+    _awayAt(height) {
+        const way = this.floating ? this._dropAt(this._drop.value, height) / px(AWAY)
+            : (height / uiScale() - GLASS_CLOSED) / (GLASS_OPEN - GLASS_CLOSED);
+        return Math.max(0, Math.min(1, way));
+    }
+
     /** The monitor to centre on: `{x, y, width, height}`. */
     set monitor(monitor) {
         this._monitor = monitor;
@@ -459,6 +469,17 @@ export const Island = GObject.registerClass({
         const height = Math.max(0, this._height.value);
         const box = this._box(height);
         return {x: left + box.left, y: top + box.top, width: box.right - box.left, height: Math.max(0, height - box.top)};
+    }
+
+    /** How its glass is toned right now, for a shape beside it (see `GlassBackdrop.place`). */
+    get glassState() {
+        const height = Math.max(0, this._height.value);
+        const body = height - (this.floating ? this._box(height).top : 0);
+        return {
+            open: Math.max(0, Math.min(1, (body / uiScale() - GLASS_CLOSED) / (GLASS_OPEN - GLASS_CLOSED))),
+            away: this._awayAt(height),
+            reach: GLASS_GLOW_REACH * uiScale(),
+        };
     }
 
     /** Whether the island's shape, as it is right now, covers `rect`. */
@@ -787,7 +808,7 @@ export const Island = GObject.registerClass({
             frame: [width, actorHeight, this._shape.get_resource_scale() || 1, 0],
             body: [left + shift, right + shift, top, height],
             corner: [radius, shoulder, 0, 0],
-            fill: Theme.fill(),
+            fill: Theme.fill(this._awayAt(height)),
             tint: tinted ? [...this._tint, this._tintStrength] : [0, 0, 0, 0],
             style: {wash: 1, glow: 2}[this._tintStyle] ?? 0,
             edge: edge ? [...edge.color, 1] : [0, 0, 0, 0],
@@ -890,6 +911,7 @@ export const Island = GObject.registerClass({
                 radius: box.radius, crown: box.crown, shoulder: 0,
                 reach: GLASS_GLOW_REACH * uiScale(),
                 open: Math.max(0, Math.min(1, ((height - drop) / uiScale() - GLASS_CLOSED) / (GLASS_OPEN - GLASS_CLOSED))),
+                away: this._awayAt(height),
             });
             return;
         }
@@ -901,7 +923,8 @@ export const Island = GObject.registerClass({
             radius: this._bodyRadius(height),
             shoulder: top > 0 ? 0 : Math.min(margin, Math.max(0, height / 2)),
             reach: GLASS_GLOW_REACH * uiScale(),
-            open: Math.max(0, Math.min(1, (height / uiScale() - GLASS_CLOSED) / (GLASS_OPEN - GLASS_CLOSED))),
+            open: this._awayAt(height),
+            away: this._awayAt(height),
         });
     }
 

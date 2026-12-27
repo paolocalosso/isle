@@ -54,6 +54,17 @@ let customBorder = null;
 /** The look of the bar the island sits in (pillRules.js `zoneLook`: {fill, border}), or null. */
 let external = null;
 
+/** The look of GNOME's popups the opened island takes on glass (popupRules.js `popupLook`), or null for its own. */
+let popup = null;
+
+/** Sets the look of GNOME's popups for the opened island, or null to leave it as it is closed. */
+export function setPopup(look) {
+    popup = look ? {...look, fill: [...look.fill]} : null;
+}
+
+/** Whether the opened island takes the popups' look: on glass, with no background of one's own. */
+const asPopup = () => popup !== null && current === 'glass' && !customBg;
+
 /** The accent of the wallpaper under the island (wallpaper.js), RGB 0..1, or null. */
 let wallpaperAccent = null;
 
@@ -105,9 +116,11 @@ export function translucent() {
     return current === 'glass';
 }
 
-/** The island's colour as RGBA in 0..1; glass lets the blur behind show through. */
-export function fill() {
-    return look().fill;
+/** The island's colour as RGBA in 0..1; glass lets the blur behind show through. `away` goes from 0 (closed) to 1
+ * (open), where glass is in the popups' colour (see `setPopup`). */
+export function fill(away = 0) {
+    const closed = look().fill;
+    return asPopup() ? closed.map((v, i) => mix(v, popup.fill[i], away)) : closed;
 }
 
 /** An opaque colour as dark as the island looks, as RGB: for rings and corners painted over it. */
@@ -126,7 +139,12 @@ export function semantic(rgb) {
     return current === 'black' ? rgb : rgb.map(c => c + (1 - c) * 0.25);
 }
 
-/** How what is behind the island is blurred and toned (see above and glass.js), or null for not at all. */
+/** How what is behind the island is blurred and toned (see above and glass.js), or null for not at all; `opened` is the
+ * same for the opened island in the popups' look: only blurred and dimmed, as Blur my Shell does. */
 export function blur() {
-    return look().blur;
+    const behind = look().blur;
+    if (!behind || !asPopup())
+        return behind;
+    return {...behind, opened: {radius: popup.radius, small: 1, large: 1, lo: 0, span: popup.brightness, gamma: 1, deep: 0,
+        sheen: 0, glow: 0}};
 }

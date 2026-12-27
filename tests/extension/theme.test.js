@@ -79,6 +79,32 @@ test('a Trilands zone lends its colours where Isle has none of its own', () => {
     Theme.setExternal(null);
 });
 
+test('on glass, the island opens from the bar\'s colour into the popups\' look', () => {
+    const zone = {fill: [0.2, 0.3, 0.4, 0.8], border: null};
+    const popup = {fill: [0.1, 0.2, 0.3, 0.25], radius: 20, brightness: 0.5};
+    Theme.setTheme('glass');
+    Theme.setExternal(zone);
+    assert.deepEqual(Theme.fill(1), zone.fill);
+    assert.equal(Theme.blur().opened, undefined);
+    Theme.setPopup(popup);
+    assert.deepEqual(Theme.fill(), zone.fill);
+    Theme.fill(1).forEach((v, i) => assert.ok(Math.abs(v - popup.fill[i]) < 1e-9));
+    assert.ok(Theme.fill(0.5)[3] > 0.25 && Theme.fill(0.5)[3] < 0.8);
+    // Behind it only blurred and dimmed, no tone of Isle's.
+    assert.deepEqual(Theme.blur().opened,
+        {radius: 20, small: 1, large: 1, lo: 0, span: 0.5, gamma: 1, deep: 0, sheen: 0, glow: 0});
+    // A background of one's own comes first, and black has nothing behind it to show.
+    Theme.setCustomBackground([0.1, 0.1, 0.1]);
+    assert.deepEqual(Theme.fill(1), Theme.fill());
+    assert.equal(Theme.blur().opened, undefined);
+    Theme.setCustomBackground(null);
+    Theme.setTheme('black');
+    assert.deepEqual(Theme.fill(1), zone.fill);
+    assert.equal(Theme.blur(), null);
+    Theme.setPopup(null);
+    Theme.setExternal(null);
+});
+
 test('a border from the wallpaper takes its accent, else keeps its own colour', () => {
     Theme.setCustomBorder({color: [1, 1, 1], width: 2, sides: 'outline', fromWallpaper: true});
     assert.deepEqual(Theme.border().color, [1, 1, 1]);

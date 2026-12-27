@@ -13,6 +13,7 @@ import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import {onUiScale, px, uiScale} from './compat.js';
+import {GlassBackdrop} from './glass.js';
 import * as Theme from './theme.js';
 
 let iconDir = null;
@@ -250,13 +251,61 @@ export function cornerClose(onClick, {out = 8} = {}) {
     return button;
 }
 
+/** The side ×'s size and its sign's (CSS px). */
+const SIDE_CLOSE_SIZE = 26, SIDE_CLOSE_ICON = 10;
+
 /** A round × of its own, beside an alert's capsule rather than on its icon (placed by the controller): the
- * island clips what it holds, so outside it the × is chrome of its own. Faded out and untouchable until shown. */
+ * island clips what it holds, so outside it the × is chrome of its own, with a glass of its own (see
+ * `placeSideClose`). Faded out and untouchable until shown. */
 export function sideClose(onClick) {
-    const button = iconButton('isle-close-symbolic', 'isle-corner-close isle-side-close', onClick,
-        {size: 10, accessibleName: 'Close'});
+    const button = iconButton('isle-close-symbolic', 'isle-side-close', onClick,
+        {size: SIDE_CLOSE_ICON, accessibleName: 'Close'});
     button.set({opacity: 0, reactive: false, can_focus: false, track_hover: true});
+    const sign = button.child;
+    button.child = null;
+    const layers = new St.Widget();
+    const backdrop = button._backdrop = new GlassBackdrop();
+    const face = button._face = new St.Widget({style_class: 'isle-side-close-face'});
+    const veil = new St.Widget({style_class: 'isle-side-close-veil'});
+    for (const layer of [backdrop, face, veil, sign])
+        layers.add_child(layer);
+    button.child = layers;
+    onUiScale(button, scale => {
+        const size = SIDE_CLOSE_SIZE * scale;
+        for (const layer of [layers, face, veil])
+            layer.set_size(size, size);
+        const inset = Math.round((SIDE_CLOSE_SIZE - SIDE_CLOSE_ICON) / 2 * scale);
+        sign.set_position(inset, inset);
+    });
+    // Nothing is copied or blurred for a × that isn't seen.
+    button.connect('notify::opacity', () => {
+        if (button.opacity === 0 && !button._shown)
+            backdrop.look = null;
+    });
     return button;
+}
+
+/** Puts a `sideClose` at `x`, `y` (stage px) in the capsule's look: on glass its blur, colour and border, `open` and
+ * `away` as the capsule's (see `Island.glassState`); else the stylesheet's grey. */
+export function placeSideClose(button, x, y, {open, away, reach}) {
+    button.set_position(x, y);
+    const blur = Theme.blur();
+    const size = SIDE_CLOSE_SIZE * uiScale();
+    button._backdrop.look = blur;
+    if (blur) {
+        button._backdrop.place({stageX: x, stageY: y, width: size, height: size, left: 0, right: size,
+            radius: size / 2, crown: size / 2, reach, open, away});
+    }
+    const style = blur ? faceStyle(Theme.fill(away), Theme.border()) : null;
+    if (button._face.style !== style)
+        button._face.style = style;
+}
+
+/** `fill` (RGBA 0..1) and `border` (theme.js) as an inline style; with no border, the stylesheet's faint one. */
+function faceStyle(fill, border) {
+    const channels = rgb => rgb.slice(0, 3).map(c => Math.round(c * 255)).join(', ');
+    const line = border?.sides === 'outline' ? ` border: ${border.width}px solid rgb(${channels(border.color)});` : '';
+    return `background-color: rgba(${channels(fill)}, ${fill[3].toFixed(3)});${line}`;
 }
 
 /** Fades a `cornerClose` × in or out. */

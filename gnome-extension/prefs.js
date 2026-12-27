@@ -151,6 +151,8 @@ export default class IslePreferences extends ExtensionPreferences {
             for (const {provider, title, subtitle} of agents) {
                 agentGroup.add(switchRow(settings, `agent-alerts-${provider}`, title, subtitle));
             }
+            agentGroup.add(switchRow(settings, 'agent-done-glow', 'Glow when done',
+                'A green glow on the alert that an agent finished; one that asks for permission always glows'));
             page.add(agentGroup);
         }
         return page;
@@ -359,6 +361,7 @@ export default class IslePreferences extends ExtensionPreferences {
             ['glass', 'Glass'],
         ]));
         look.add(glassRow(settings, window));
+        look.add(popupBackgroundRow(settings, window));
         look.add(topBarRow(settings, window));
         look.add(blackBesideWindowsRow(settings, window));
         look.add(switchRow(settings, 'compact-top-bar', 'Compact top bar', 'Smaller text and spacing in the top bar; slimmer too with the island below it'));
@@ -936,6 +939,22 @@ function glassRow(settings, window) {
     const changed = ['glass-tint', 'island-theme'].map(key => settings.connect(`changed::${key}`, sync));
     window.connect('close-request', () => {
         changed.forEach(id => settings.disconnect(id));
+        return false;
+    });
+    sync();
+    return row;
+}
+
+/** Whether the open island takes the background Blur my Shell gives the popups; shown only while the island is glass. */
+function popupBackgroundRow(settings, window) {
+    const row = switchRow(settings, 'popup-background', 'Open island like the popups',
+        'The background Blur my Shell gives GNOME\u2019s popups; closed, the island matches the bar');
+    const sync = () => {
+        row.visible = settings.get_string('island-theme') === 'glass';
+    };
+    const changed = settings.connect('changed::island-theme', sync);
+    window.connect('close-request', () => {
+        settings.disconnect(changed);
         return false;
     });
     sync();

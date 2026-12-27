@@ -15,6 +15,14 @@ All notable changes to Isle are listed here. The format follows
   below the pill, rounded all round, and springs back into it on closing. Isle then leaves the bar's colour,
   height and classes to Open Bar. A background or border set in Isle's own Settings still comes first. Without
   Trilands nothing changes.
+- **Open island like Blur my Shell's popups** (local, not upstream). With the Glass look, the opened island
+  takes the background Blur my Shell gives GNOME's popups (its blur, brightness and colour) and follows it as
+  it changes there; the closed island keeps the Open Bar bar's background. Settings → Appearance → Open island
+  like the popups turns it off. A background set in Isle's own Settings still comes first.
+- **Plain alert when an AI agent finishes** (local, not upstream). It no longer glows green, only its check mark
+  is; Settings → AI Agents → Glow when done brings the glow back. One that asks for permission still glows.
+- **The × beside an alert in the alert's own glass** (local, not upstream): its blur, colour and border, instead
+  of a fixed grey.
 - **Border colour from the wallpaper** (local, not upstream). Settings → Appearance → Border → Colour from
   wallpaper: the island's border takes the accent colour of the wallpaper on its display, as Hypr Paper gives
   it, the same colour Open Bar, Rounded Window Corners and Launchpad Search use, and follows it when the

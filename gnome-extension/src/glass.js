@@ -170,14 +170,14 @@ class GlassBackdrop extends St.Widget {
         });
     }
 
-    /** Shows it blurred and toned as `blur` says ({radius, brightness, small, large, lo, span, gamma, sheen, glow}:
-     * see theme.js), or takes it down for null. */
+    /** Shows it blurred and toned as `blur` says ({radius, brightness, small, large, lo, span, gamma, sheen, glow},
+     * and `opened`, the same for the open island: see theme.js), or takes it down for null. */
     set look(blur) {
         if (blur) {
             this._blur.radius = blur.radius;
             this._blur.brightness = blur.brightness;
             this._tone = blur;
-            this._pad = blur.radius;
+            this._pad = Math.max(blur.radius, blur.opened?.radius ?? 0);
             this._start();
         } else {
             this._stop();
@@ -334,9 +334,10 @@ class GlassBackdrop extends St.Widget {
 
     /**
      * Over `width` × `height` at `stageX`, `stageY`: the body `left` to `right` and down to `bottom`, its bottom corners
-     * `radius` round and its top ones `crown` (a pill, a bubble), shoulders `shoulder` wide, its glow `reach` deep, `open` 0..1.
+     * `radius` round and its top ones `crown` (a pill, a bubble), shoulders `shoulder` wide, its glow `reach` deep, `open` 0..1
+     * for its colour, `away` 0..1 towards the look's `opened`.
      */
-    place({stageX, stageY, width, height, bottom = height, left, right, radius, shoulder = 0, crown = 0, reach, open}) {
+    place({stageX, stageY, width, height, bottom = height, left, right, radius, shoulder = 0, crown = 0, reach, open, away = 0}) {
         if (!this._on)
             return;
         const old = this._rect;
@@ -347,9 +348,12 @@ class GlassBackdrop extends St.Widget {
         this._frame.set_size(width + 2 * pad, height + 2 * pad);
         this._mask.setUniforms(zip(SHAPE, [width, height, bottom, left, right, Math.min(radius, (right - left) / 2, bottom),
             shoulder, Math.min(crown, (right - left) / 2, bottom), reach]));
-        const tone = this._tone;
-        this._mask.setUniforms(zip(TONE, [tone.small + (tone.large - tone.small) * open, tone.lo, tone.span, tone.gamma,
-            tone.deep ?? 0, tone.sheen, tone.glow]));
+        const toned = tone => [tone.small + (tone.large - tone.small) * open, tone.lo, tone.span, tone.gamma,
+            tone.deep ?? 0, tone.sheen, tone.glow];
+        const {opened, radius: blurred} = this._tone;
+        const towards = opened ? toned(opened) : null;
+        this._mask.setUniforms(zip(TONE, toned(this._tone).map((v, i) => towards ? v + (towards[i] - v) * away : v)));
+        this._blur.radius = Math.round(opened ? blurred + (opened.radius - blurred) * away : blurred);
         // A new size can bring other windows under it.
         if (!old || old.stageX !== stageX || old.stageY !== stageY || old.width !== width || old.height !== height)
             this._syncWindows();

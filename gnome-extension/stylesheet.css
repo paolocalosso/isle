@@ -273,7 +273,23 @@
 }
 .isle-corner-close:hover { color: #ffffff; background-color: #4a4a4e; }
 /* Local patch (OPR): the × beside the alert's capsule, on its left (controller.js `_placeSideClose`). */
-.isle-side-close { width: 24px; height: 24px; border-radius: 12px; }
+/* Its face is a layer of its own, over its glass; on glass the island's colour and border are set on it (widgets.js). */
+.isle-side-close, .isle-side-close:hover, .isle-side-close:active {
+  padding: 0;
+  width: 26px;
+  height: 26px;
+  color: rgba(255, 255, 255, 0.85);
+  background-color: transparent;
+}
+.isle-side-close:hover { color: #ffffff; }
+.isle-side-close-face {
+  background-color: #3a3a3c;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 13px;
+}
+.isle-side-close-veil { border-radius: 13px; }
+.isle-side-close:hover .isle-side-close-veil { background-color: rgba(255, 255, 255, 0.1); }
+.isle-side-close:active .isle-side-close-veil { background-color: rgba(255, 255, 255, 0.18); }
 .isle-corner-close:active { background-color: #5a5a5e; }
 .isle-peek-answered { spacing: 6px; padding-top: 9px; }
 .isle-peek-answered-text { font-size: 12px; font-weight: 600; }
