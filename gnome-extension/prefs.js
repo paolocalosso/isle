@@ -362,6 +362,10 @@ export default class IslePreferences extends ExtensionPreferences {
         ]));
         look.add(glassRow(settings, window));
         look.add(popupBackgroundRow(settings, window));
+        look.add(choiceRow(settings, 'island-motion', 'Animations', 'How the island opens and closes; without Hypr Motion, always its own', [
+            ['isle', 'Isle'],
+            ['hypr-motion', 'Like the windows (Hypr Motion)'],
+        ]));
         look.add(topBarRow(settings, window));
         look.add(blackBesideWindowsRow(settings, window));
         look.add(switchRow(settings, 'compact-top-bar', 'Compact top bar', 'Smaller text and spacing in the top bar; slimmer too with the island below it'));

@@ -23,6 +23,10 @@ All notable changes to Isle are listed here. The format follows
   open island, an alert or the assistant no longer vanishes at once: it closes on the spot with Hypr Motion's
   close effect (style, curve, duration, scale) and follows its settings; without Hypr Motion, a short fade.
   With the bar on screen it springs back into it as before.
+- **Animations like the windows** (local, not upstream). Settings → Island → Animations → Like the windows: the
+  island opens and closes on the spot with Hypr Motion's style (popin, slide...), curves and durations, whether or
+  not the top bar shows, instead of growing out of its closed shape. Off unless chosen; changes in place still
+  spring, as does everything when Hypr Motion is off or leaves windows to GNOME.
 - **Open island like Blur my Shell's popups** (local, not upstream). With the Glass look, the opened island
   takes the background Blur my Shell gives GNOME's popups (its blur, brightness and colour) and follows it as
   it changes there; the closed island keeps the Open Bar bar's background. Settings → Appearance → Open island

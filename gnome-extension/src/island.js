@@ -14,7 +14,7 @@ import {px, uiScale} from './compat.js';
 import {GlassBackdrop} from './glass.js';
 import {RIM_FUNCTIONS, RIM_UNIFORMS, rimCode, rimUniforms} from './glow.js';
 import {effectPoint, shaderEffect} from './shader.js';
-import {closingAt} from './closeRules.js';
+import {closingAt, openingAt} from './motionRules.js';
 import {GENTLE, Spring, SpringDriver} from './spring.js';
 import * as Theme from './theme.js';
 import {fence, setEnabled, slideBy} from './widgets.js';
@@ -24,6 +24,8 @@ import {fence, setEnabled, slideBy} from './widgets.js';
 const NUDGE_VELOCITY = 220;
 /** How long a view takes to glide to its new place when its width changes. */
 const GLIDE_MS = 360;
+/** Local patch (OPR): how long the closed shape takes to fade in after the open one closed on the spot. */
+const CLOSED_FADE_MS = 150;
 /** The shape layer reaches this far past the island on each side, in stage pixels: it covers the fraction of
  * one the island is drawn off its place, whatever the scale. */
 const SHAPE_PAD = 1;
@@ -212,8 +214,8 @@ export const Island = GObject.registerClass({
         this._floatTop = null;
         this._hovered = false;
         this._autoHidden = false;
-        /** Closing on the spot (see `closeAway`): its timeline and safety timeout; else null. */
-        this._closing = null;
+        /** Opening or closing on the spot (see `openHere`, `closeAway`): {timeline, safety, closing}; else null. */
+        this._moving = null;
         this._band = 0;
         this._monitor = null;
         this._view = null;
@@ -510,17 +512,19 @@ export const Island = GObject.registerClass({
     }
 
     /** Animates to `size` ({width, height, radius, shoulder}; floating also `drop` and `crown`, see `floatTop`) and
-     * shows `view`, already sized to fit; at once, unseen, when not `animate`. */
-    morph(size, view, {animate = true} = {}) {
+     * shows `view`, already sized to fit; at once, unseen, when not `animate`. With `ease` ({curve, duration}) it
+     * follows that curve, not the springs (local patch, OPR). */
+    morph(size, view, {animate = true, ease = null} = {}) {
         // Content travels with the shape: out with it as it grows, in from it as it shrinks.
         const growing = size.height + size.width > this._height.target + this._width.target;
         this._pointerAtMorph = global.get_pointer();
-        this._width.setTarget(size.width);
-        this._height.setTarget(size.height);
-        this._radius.setTarget(size.radius);
-        this._shoulder.setTarget(size.shoulder);
-        this._drop.setTarget(size.drop ?? 0);
-        this._crown.setTarget(size.crown ?? 0);
+        const go = (spring, target) => ease ? spring.easeTo(target, ease) : spring.setTarget(target);
+        go(this._width, size.width);
+        go(this._height, size.height);
+        go(this._radius, size.radius);
+        go(this._shoulder, size.shoulder);
+        go(this._drop, size.drop ?? 0);
+        go(this._crown, size.crown ?? 0);
 
         // The first shape appears without animating: an island of zero size
         // is on no monitor, so it would get no frames to animate with.
@@ -543,63 +547,108 @@ export const Island = GObject.registerClass({
 
     /** Local patch (OPR): whether it is closing on the spot (see `closeAway`). */
     get closing() {
-        return this._closing !== null;
+        return this._moving?.closing ?? false;
+    }
+
+    /** Local patch (OPR): whether it is opening or closing on the spot, its place its own meanwhile. */
+    get moving() {
+        return this._moving !== null;
     }
 
     /** Local patch (OPR): closes the open island on the spot, as Hypr Motion closes a window (`motion`: see
-     * closeRules.js), for when the bar it would spring back into is hidden. Once it is gone, `onDone` gives it its
+     * motionRules.js), for when the bar it would spring back into is hidden. Once it is gone, `onDone` gives it its
      * closed shape, unseen. False if it can't animate now. */
     closeAway(motion, onDone) {
         if (!this.mapped || !St.Settings.get().enable_animations)
             return false;
-        this.stopClosing();
+        // Closed while still opening: from where it is.
+        const from = this._look();
+        this._moveHere(motion, true, progress => {
+            const {scale, opacity, slide} = closingAt(motion, progress);
+            return {scale: from.scale * scale, opacity: Math.round(from.opacity * opacity / 255), slide: from.slide + slide};
+        }, () => {
+            this.opacity = 0;
+            onDone();
+            // Its closed shape fades in where the bar shows, rather than popping up.
+            if (this._autoHidden || this._moving)
+                return;
+            this.opacity = 0;
+            this.ease({opacity: 255, duration: CLOSED_FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        });
+        return true;
+    }
+
+    /** Local patch (OPR): already in its open shape, it appears on the spot, as Hypr Motion opens a window, for when
+     * the bar it would spring out of is hidden. */
+    openHere(motion, start = undefined) {
+        if (!this.mapped || !St.Settings.get().enable_animations)
+            return;
+        this._moveHere(motion, false, progress => openingAt(motion, progress, start), () => (this.opacity = 255));
+    }
+
+    /** Local patch (OPR): needed again (opened, an alert) while it closes: back whole, at once, or from where it is
+     * as `motion` opens. */
+    stopClosing(motion = null) {
+        if (!this.closing)
+            return;
+        const start = this._look();
+        this._endMoving();
+        this.opacity = 255;
+        if (motion)
+            this.openHere(motion, start);
+    }
+
+    /** How it looks now, part-way through a motion on the spot: as `closingAt` gives it. */
+    _look() {
+        return this._moving
+            ? {scale: this.scale_x, opacity: this.opacity, slide: -this.translation_y / this._moving.away}
+            : {scale: 1, opacity: 255, slide: 0};
+    }
+
+    /** Moves it on the spot for `motion`'s duration, looking as `at` gives for each progress; `onDone` at its end. */
+    _moveHere(motion, closing, at, onDone) {
+        this._endMoving();
         this.remove_transition('opacity');
         // Around the middle of the shape, which floating starts below the island's top.
         const height = Math.max(1, this._height.value);
         this.set_pivot_point(0.5, (this._dropAt(this._drop.value, height) + height) / 2 / height);
-        const away = this._offsetY + height;
-        const timeline = new Clutter.Timeline({actor: this, duration: motion.duration});
-        const finish = () => {
-            if (this._closing?.timeline !== timeline)
-                return;
-            this._endClosing();
-            this.opacity = 0;
-            onDone();
-            this.opacity = this._autoHidden ? 0 : 255;
-        };
-        timeline.connect('new-frame', () => {
-            if (this._closing?.timeline !== timeline)
-                return;
-            const {scale, opacity, slide} = closingAt(motion, timeline.get_progress());
+        const away = Math.max(1, this._offsetY + height);
+        const show = progress => {
+            const {scale, opacity, slide} = at(progress);
             this.set_scale(scale, scale);
             this.opacity = opacity;
             this.translation_y = -Math.round(slide * away);
+        };
+        const timeline = new Clutter.Timeline({actor: this, duration: motion.duration});
+        const finish = () => {
+            if (this._moving?.timeline !== timeline)
+                return;
+            this._endMoving();
+            onDone();
+        };
+        timeline.connect('new-frame', () => {
+            if (this._moving?.timeline === timeline)
+                show(timeline.get_progress());
         });
         timeline.connect('completed', finish);
         // A display that sleeps gives no frames: it ends all the same.
         const safety = GLib.timeout_add(GLib.PRIORITY_DEFAULT, motion.duration + 1000, () => {
-            if (this._closing)
-                this._closing.safety = 0;
+            if (this._moving)
+                this._moving.safety = 0;
             finish();
             return GLib.SOURCE_REMOVE;
         });
-        this._closing = {timeline, safety};
+        this._moving = {timeline, safety, closing, away};
+        show(0);
         timeline.start();
-        return true;
     }
 
-    /** Local patch (OPR): needed again (opened, an alert) while it closes: back whole, as it was. */
-    stopClosing() {
-        if (!this._closing)
+    /** Ends the clock of a motion on the spot and undoes it, but for the opacity. */
+    _endMoving() {
+        if (!this._moving)
             return;
-        this._endClosing();
-        this.opacity = 255;
-    }
-
-    /** Ends the closing's clock and undoes its motion, but for the opacity. */
-    _endClosing() {
-        const {timeline, safety} = this._closing;
-        this._closing = null;
+        const {timeline, safety} = this._moving;
+        this._moving = null;
         if (safety)
             GLib.source_remove(safety);
         timeline.stop();
@@ -615,6 +664,9 @@ export const Island = GObject.registerClass({
         if (hidden === this._autoHidden)
             return;
         this._autoHidden = hidden;
+        // Closed again while still opening on the spot: that would bring it back.
+        if (hidden)
+            this._endMoving();
         this.remove_transition('opacity');
         // Local patch (OPR): `animate` false when it slides away with the bar instead (controller `_followBar`).
         if (!animate || !St.Settings.get().enable_animations) {
@@ -1038,10 +1090,10 @@ export const Island = GObject.registerClass({
 
     /** Stops the springs and a pending glow redraw. */
     _onDestroy() {
-        if (this._closing?.safety)
-            GLib.source_remove(this._closing.safety);
-        this._closing?.timeline.stop();
-        this._closing = null;
+        if (this._moving?.safety)
+            GLib.source_remove(this._moving.safety);
+        this._moving?.timeline.stop();
+        this._moving = null;
         this._pulse?.stop();
         this._pulse = null;
         this._driver?.destroy();

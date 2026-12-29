@@ -7,6 +7,8 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 
+import {curveAt} from './motionRules.js';
+
 /** The island's size spring: ~3.5% overshoot, peaking at ~0.37 s and at rest by ~0.57 s. */
 const ISLAND = {stiffness: 155, damping: 18};
 /** Same speed without overshoot, for corner and shoulder radii. */
@@ -27,28 +29,47 @@ export class Spring {
         this.target = value;
         this.velocity = 0;
         this.config = config;
+        /** Local patch (OPR): on a fixed curve instead (see `easeTo`): {from, curve, duration, elapsed}; else null. */
+        this._ease = null;
     }
 
     /** Retargets mid-flight, keeping the current velocity. */
     setTarget(target, config = this.config) {
+        // On its way there by a curve already: it goes on. Elsewhere, the spring takes over at the curve's speed.
+        if (target !== this.target)
+            this._ease = null;
         this.target = target;
         this.config = config;
+    }
+
+    /** Local patch (OPR): goes to `target` along `curve` in `duration` ms, as Hypr Motion moves the windows, instead of
+     * springing there. */
+    easeTo(target, {curve, duration}) {
+        this.target = target;
+        this._ease = null;
+        if (Math.abs(this.value - target) < REST_DISTANCE)
+            this.reset(target);
+        else
+            this._ease = {from: this.value, curve, duration: duration / 1000, elapsed: 0};
     }
 
     /** Jumps straight to `value` with no motion. */
     reset(value) {
         this.value = this.target = value;
         this.velocity = 0;
+        this._ease = null;
     }
 
     /** Whether it is close and slow enough to count as at rest. */
     get settled() {
-        return Math.abs(this.value - this.target) < REST_DISTANCE &&
+        return !this._ease && Math.abs(this.value - this.target) < REST_DISTANCE &&
             Math.abs(this.velocity) < REST_SPEED;
     }
 
     /** Advances by `dt` seconds; returns whether the spring is at rest. */
     step(dt) {
+        if (this._ease)
+            return this._stepEase(dt);
         let remaining = Math.min(Math.max(dt, 0), MAX_FRAME);
         while (remaining > 0 && !this.settled) {
             const h = Math.min(remaining, MAX_STEP);
@@ -63,6 +84,25 @@ export class Spring {
             this.velocity = 0;
             return true;
         }
+        return false;
+    }
+
+    /** `step` along the curve, keeping the speed for a spring that takes over. */
+    _stepEase(dt) {
+        const ease = this._ease;
+        ease.elapsed += Math.max(dt, 0);
+        if (ease.elapsed >= ease.duration) {
+            this.reset(this.target);
+            return true;
+        }
+        let way = curveAt(ease.curve, ease.elapsed / ease.duration);
+        // Corners never overshoot, as with their spring.
+        if (this.config === GENTLE)
+            way = Math.min(1, Math.max(0, way));
+        const value = ease.from + (this.target - ease.from) * way;
+        if (dt > 0)
+            this.velocity = (value - this.value) / dt;
+        this.value = value;
         return false;
     }
 }

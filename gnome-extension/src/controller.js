@@ -892,8 +892,8 @@ export class Controller {
      * place, for the bar to be gone before fading, nor shows before the bar is back. Open, alerts and the assistant
      * stay put. */
     _followBar() {
-        // Closing on the spot, it moves by itself (see `_closeAway`).
-        if (this._island.closing)
+        // Opening or closing on the spot, it moves by itself (see `_closeAway`).
+        if (this._island.moving)
             return;
         const follow = this._onBar && this._presentation === 'compact' &&
             this._settings.get_string('auto-hide') === 'top-bar';
@@ -909,6 +909,8 @@ export class Controller {
         // Local patch (OPR): sliding with the bar (see `_followBar`), it comes and goes at once, no fade.
         const slides = this._onBar && this._settings.get_string('auto-hide') === 'top-bar';
         this._island.setAutoHidden(hidden, band, {animate: !slides});
+        // Hidden while still opening on the spot: back with the bar.
+        this._followBar();
         if (hidden === this._autoHidden)
             return;
         this._autoHidden = hidden;
@@ -1237,25 +1239,48 @@ export class Controller {
 
     /** Local patch (OPR): with the bar hidden (auto-hide "with the top bar") the closed island goes with it at once, so
      * the open one vanished instead of closing: it closes on the spot first, as Hypr Motion closes a window, and
-     * takes its closed shape after. Whether it is closing so, and `_render` waits; anything to show ends it. */
+     * takes its closed shape after. Moving like the windows, it always closes so. Whether it is closing so, and
+     * `_render` waits; anything to show ends it. */
     _closeAway(presentation) {
         const island = this._island;
         if (presentation !== 'compact' || !island.visible) {
-            island.stopClosing();
+            island.stopClosing(this._likeWindows ? this._hyprMotion.opening : null);
             return false;
         }
         if (island.closing)
             return true;
-        if (this._presentation === 'compact' || !this._onBar || this._settings.get_string('auto-hide') !== 'top-bar' ||
-            !(this._barHidden() || this._topBar.barOffset < 0))
+        if (this._presentation === 'compact')
             return false;
-        if (!island.closeAway(this._hyprMotion.closing, () => this._render({closed: true})))
+        const barAway = this._onBar && this._settings.get_string('auto-hide') === 'top-bar' &&
+            (this._barHidden() || this._topBar.barOffset < 0);
+        if (!barAway && !(this._likeWindows && this._hyprMotion.closing))
+            return false;
+        if (!island.closeAway(this._hyprMotion.closingAway, () => this._render({closed: true})))
             return false;
         // At rest from now, and the shelf helper's window, which doesn't move with the island, away.
         this._expanded.setActive(false);
         this._voice.setActive(false);
         this._shelfHelper.sync();
         return true;
+    }
+
+    /** Local patch (OPR): whether Settings have the island move as Hypr Motion moves the windows. */
+    get _likeWindows() {
+        return this._settings.get_string('island-motion') === 'hypr-motion';
+    }
+
+    /** Local patch (OPR): how the island goes from what it showed to `presentation`, as `morph` options, and `here`:
+     * the motion it opens with on the spot, as a window does, whether or not the bar shows. The springs ({}) for a
+     * change in place, or when Hypr Motion doesn't say. */
+    _motionTo(presentation) {
+        const before = this._presentation;
+        if (presentation === before || !this._likeWindows)
+            return {};
+        const ease = presentation === 'compact' ? this._hyprMotion.closing : this._hyprMotion.opening;
+        if (!ease)
+            return {};
+        const here = before === 'compact' && this._island.mapped && St.Settings.get().enable_animations;
+        return here ? {animate: false, here: ease} : {ease};
     }
 
     /** Sizes and shapes the island for what it shows now: the assistant, the pages, an alert, or nothing. `closed`
@@ -1267,6 +1292,7 @@ export class Controller {
             : this._expandWanted ? 'expanded' : this._alert ? 'peek' : 'compact';
         if (!closed && this._closeAway(presentation))
             return;
+        const {here, ...motion} = closed ? {animate: false} : this._motionTo(presentation);
         this._presentation = presentation;
         // Alerts, the open island and the assistant are never auto-hidden; the resting island waits again.
         this._syncAutoHide();
@@ -1345,7 +1371,9 @@ export class Controller {
         view.set_size(size.width, size.height - (size.drop ?? 0));
         if (this._onBar)
             this._topBar.reserveWidth(this._compact.preferredWidth);
-        this._island.morph(size, view, {animate: !closed});
+        this._island.morph(size, view, motion);
+        if (here)
+            this._island.openHere(here);
         this._expanded.setActive(presentation === 'expanded');
         this._voice.setActive(presentation === 'voice');
         // A new alert under the pointer: its × shows (or not) at once.

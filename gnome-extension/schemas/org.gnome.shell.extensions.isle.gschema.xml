@@ -40,6 +40,15 @@
       <summary>Open island like Blur my Shell's popups</summary>
       <description>With the Glass look: the opened island takes the blur, brightness and colour Blur my Shell gives GNOME's popups; closed, it keeps its own background, or an Open Bar Trilands bar's. Without Blur my Shell's popup blur nothing changes.</description>
     </key>
+    <key name="island-motion" type="s">
+      <choices>
+        <choice value="isle"/>
+        <choice value="hypr-motion"/>
+      </choices>
+      <default>'isle'</default>
+      <summary>How the island moves</summary>
+      <description>isle: its own springs. hypr-motion: it opens and closes on the spot with the style, curves and durations the Hypr Motion extension gives the windows. Without Hypr Motion, or where it leaves windows to GNOME, the springs.</description>
+    </key>
     <key name="top-bar-opacity" type="i">
       <range min="0" max="100"/>
       <default>0</default>
