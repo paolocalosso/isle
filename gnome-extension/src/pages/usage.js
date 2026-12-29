@@ -118,6 +118,13 @@ class UsagePage extends Page {
         this._update();
     }
 
+    /** Room for more limits than three. */
+    onResize({height}) {
+        this._maxLimits = Math.max(3, Math.floor((height - 50) / 48));
+        this._key = null;
+        this._update();
+    }
+
     /** As isled last read them. */
     _providers() {
         return this.daemon.state.usage?.providers ?? [];
@@ -305,7 +312,7 @@ class UsagePage extends Page {
         content.add_child(head);
 
         const limits = new St.BoxLayout({...VERTICAL, style_class: 'isle-usage-limits'});
-        for (const window of provider.windows.slice(0, 3))
+        for (const window of provider.windows.slice(0, this._maxLimits ?? 3))
             limits.add_child(this._limit(window, accent));
         if (provider.windows.length === 0)
             limits.add_child(label(provider.empty || 'No limits reported yet', 'isle-usage-empty'));

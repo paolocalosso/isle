@@ -1156,6 +1156,82 @@
   color: #ffffff;
 }
 
+/* ── Roomy: a large open island ───────────────────────── */
+
+/* Texts and rows a size larger, once Settings make the open island big enough (sizeRules.js). What follows
+ * its size exactly (cover, ring, month, cards) is sized in the pages. */
+.isle-roomy .isle-page { padding-top: 10px; }
+.isle-roomy .isle-empty-title { font-size: 17px; }
+.isle-roomy .isle-empty-hint { font-size: 14px; }
+
+.isle-roomy .isle-player { spacing: 30px; }
+.isle-roomy .isle-player-column { spacing: 14px; }
+.isle-roomy .isle-track-title { font-size: 24px; }
+.isle-roomy .isle-track-subtitle { font-size: 16px; }
+.isle-roomy .isle-player .isle-transport { spacing: 32px; }
+.isle-roomy .isle-output-name { font-size: 15px; }
+.isle-roomy .isle-output-detail { font-size: 13px; }
+.isle-roomy .isle-output-button { padding: 9px 12px; }
+.isle-roomy .isle-lyrics-side { width: 290px; spacing: 14px; }
+.isle-roomy .isle-side-title { font-size: 17px; }
+.isle-roomy .isle-side-artist { font-size: 14px; }
+.isle-roomy .isle-lyric-line { font-size: 24px; padding: 5px 0; }
+.isle-roomy .isle-lyric-line.plain { font-size: 17px; }
+
+.isle-roomy .isle-call-name { font-size: 22px; }
+.isle-roomy .isle-call-kind, .isle-roomy .isle-call-duration { font-size: 16px; }
+.isle-roomy .isle-call-controls { padding-top: 24px; spacing: 24px; }
+.isle-roomy .isle-call-control { width: 52px; height: 52px; border-radius: 26px; }
+.isle-roomy .isle-call-control-label { font-size: 13px; }
+
+.isle-roomy .isle-steppers { spacing: 14px; }
+.isle-roomy .isle-stepper { padding: 7px 8px 7px 18px; spacing: 6px; }
+.isle-roomy .isle-stepper-name { font-size: 14px; width: 50px; }
+.isle-roomy .isle-stepper-value { font-size: 18px; }
+.isle-roomy .isle-start-pill { padding: 11px 22px; }
+.isle-roomy .isle-start-pill-label { font-size: 16px; }
+.isle-roomy .isle-timer-controls .isle-button-round { padding: 13px; }
+
+.isle-roomy .isle-reminders-header { height: 32px; }
+.isle-roomy .isle-reminders-title, .isle-roomy .isle-reminders-count { font-size: 20px; }
+.isle-roomy .isle-reminder { min-height: 32px; }
+.isle-roomy .isle-reminder .isle-reminder-check { margin-top: 6px; }
+.isle-roomy .isle-reminder-new .isle-reminder-check { margin-top: 0; }
+.isle-roomy .isle-reminder-title-box { padding: 6px 0; }
+.isle-roomy .isle-reminder-title { font-size: 15px; }
+#isleIsland .isle-roomy .isle-reminder-field, #isleIsland .isle-roomy .isle-reminder-field:focus { font-size: 15px; }
+
+.isle-roomy .isle-cal-month-name, .isle-roomy .isle-cal-year { font-size: 15px; }
+.isle-roomy .isle-cal-weekday { font-size: 12px; }
+.isle-roomy .isle-cal-dot { width: 4px; height: 4px; }
+.isle-roomy .isle-cal-agenda { spacing: 8px; }
+.isle-roomy .isle-cal-day-name { font-size: 17px; }
+.isle-roomy .isle-cal-events { spacing: 5px; }
+.isle-roomy .isle-cal-event, .isle-roomy .isle-cal-world-row { min-height: 34px; border-radius: 9px; }
+.isle-roomy .isle-cal-event-title, .isle-roomy .isle-cal-world-city, .isle-roomy .isle-cal-world-time { font-size: 14px; }
+.isle-roomy .isle-cal-event-time, .isle-roomy .isle-cal-world-meta { font-size: 12px; }
+
+.isle-roomy .isle-notifications-heading, .isle-roomy .isle-apps-heading { font-size: 15px; }
+.isle-roomy .isle-notification { padding: 11px 12px; }
+.isle-roomy .isle-notification-title, .isle-roomy .isle-notification-body { font-size: 14px; }
+
+.isle-roomy .isle-clip-text, .isle-roomy .isle-clip-code, .isle-roomy .isle-clip-url { font-size: 13px; }
+.isle-roomy .isle-clip-host { font-size: 15px; }
+
+.isle-roomy .isle-usage-content { spacing: 24px; }
+.isle-roomy .isle-usage-name { font-size: 19px; }
+.isle-roomy .isle-usage-limits { spacing: 20px; }
+.isle-roomy .isle-usage-limit { spacing: 8px; }
+.isle-roomy .isle-usage-window, .isle-roomy .isle-usage-percent { font-size: 15px; }
+.isle-roomy .isle-usage-reset, .isle-roomy .isle-usage-stamp { font-size: 13px; }
+.isle-roomy .isle-usage-track, .isle-roomy .isle-usage-fill { height: 8px; border-radius: 4px; }
+
+.isle-roomy .isle-apps-list { spacing: 13px; }
+.isle-roomy .isle-apps-name { font-size: 15px; }
+.isle-roomy .isle-apps-time { font-size: 13px; }
+.isle-roomy .isle-apps-track { width: 260px; height: 6px; border-radius: 3px; }
+.isle-roomy .isle-apps-fill { height: 6px; border-radius: 3px; }
+
 /* ── Glass theme ──────────────────────────────────────── */
 
 /* island-theme "glass" (theme.js, glass.js): a see-through island, all on it the same material. Greys

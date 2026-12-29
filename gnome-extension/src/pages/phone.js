@@ -12,7 +12,7 @@ import St from 'gi://St';
 import {VERTICAL, onUiScale, uiScale} from '../compat.js';
 import {icon, iconButton, label, pillButton, wrapLines} from '../widgets.js';
 
-/** The tallest the code may be (CSS px): the page's height less its top padding. */
+/** The tallest the code may be (CSS px, times the page's zoom): the page's height less its top padding. */
 const CODE_HEIGHT = 144;
 /** White modules round the code, as scanners want. */
 const QUIET = 2;
@@ -50,6 +50,13 @@ class PhoneCode extends St.DrawingArea {
         onUiScale(this, () => this._resize());
     }
 
+    /** Draws the code `zoom` times its base size. */
+    set zoom(zoom) {
+        this._zoom = zoom;
+        this._resize();
+        this.queue_repaint();
+    }
+
     /** isled's rows of 0s and 1s. */
     set rows(rows) {
         const same = rows.length === this._rows.length && rows.every((row, i) => row === this._rows[i]);
@@ -64,7 +71,7 @@ class PhoneCode extends St.DrawingArea {
     _resize() {
         const count = this._rows.length + 2 * QUIET;
         const scale = uiScale();
-        this._module = Math.max(1, Math.floor(CODE_HEIGHT * scale / count));
+        this._module = Math.max(1, Math.floor(CODE_HEIGHT * (this._zoom ?? 1) * scale / count));
         const size = this._module * count;
         this.set_size(size, size);
     }

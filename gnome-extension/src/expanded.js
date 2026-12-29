@@ -13,14 +13,13 @@ import {timerColor} from './compact.js';
 import {VERTICAL, onUiScale, px, uiScale} from './compat.js';
 import * as Format from './format.js';
 import * as Playback from './playback.js';
+import {BASE_PAGE_HEIGHT, BASE_WIDTH} from './sizeRules.js';
 import {watchClock} from './wallClock.js';
 import {Bars, PrivacyDots, RecordingDot, Ring, easeTo, fence, icon, iconButton, label, slideBy} from './widgets.js';
 
 /** Sizes and distances in CSS pixels (see `px`). */
-const EXPANDED_WIDTH = 600;
 /** The least room between the tabs and the status on the right. */
 const HEADER_GAP = 16;
-export const PAGE_HEIGHT = 150;
 /** Room below the page, as at its sides (.isle-page): 20 px all round, cards' 12 px corners concentric with the 32. */
 export const BOTTOM_PADDING = 20;
 
@@ -79,7 +78,10 @@ export const ExpandedView = GObject.registerClass({
 }, class ExpandedView extends St.BoxLayout {
     /** `privacy` and `call` feed the header's status; `pages` are built by the island, in tab order. */
     _init(daemon, privacy, call, settings, pages) {
-        super._init({...VERTICAL, style_class: 'isle-expanded', width: px(EXPANDED_WIDTH)});
+        super._init({...VERTICAL, style_class: 'isle-expanded', width: px(BASE_WIDTH)});
+        /** The standard width and the pages' height, in CSS pixels (see `resize`). */
+        this._standardWidth = BASE_WIDTH;
+        this._pageHeight = BASE_PAGE_HEIGHT;
         this._daemon = daemon;
         this._privacy = privacy;
         this._call = call;
@@ -88,7 +90,7 @@ export const ExpandedView = GObject.registerClass({
         // Some pages (Call) have no tab until there is something on them.
         this._index = Math.max(0, pages.findIndex(page => page.available));
         this._active = false;
-        this._width = px(EXPANDED_WIDTH);
+        this._width = px(BASE_WIDTH);
         /** Set once smooth scrolling is seen; its click-style copies are then dropped. */
         this._smoothScrolling = false;
         this._lastFlip = 0;
@@ -114,7 +116,7 @@ export const ExpandedView = GObject.registerClass({
         this.add_child(bottom);
         onUiScale(bottom, scale => {
             bottom.height = BOTTOM_PADDING * scale;
-            this._pagerArea.height = PAGE_HEIGHT * scale;
+            this._pagerArea.height = this._pageHeight * scale;
         });
 
         for (const page of pages) {
@@ -349,6 +351,30 @@ export const ExpandedView = GObject.registerClass({
         this._header.height = height;
     }
 
+    /** The pages' height, in CSS pixels. */
+    get pageHeight() {
+        return this._pageHeight;
+    }
+
+    /** Sizes the view and its pages: `size` is `openSize`'s (sizeRules.js). */
+    resize(size) {
+        const key = JSON.stringify(size);
+        if (key === this._sizeKey)
+            return;
+        this._sizeKey = key;
+        this._standardWidth = size.width;
+        this._pageHeight = size.height;
+        // Larger texts where there is room for them (stylesheet.css).
+        if (size.roomy)
+            this.add_style_class_name('isle-roomy');
+        else
+            this.remove_style_class_name('isle-roomy');
+        this._pagerArea.height = px(size.height);
+        for (const page of this._pages)
+            page.resize(size);
+        this._syncWidth();
+    }
+
     /** The open page. */
     get page() {
         return this._pages[this._index];
@@ -356,7 +382,7 @@ export const ExpandedView = GObject.registerClass({
 
     /** The width the island should have: the current page's, and never less than the header needs. */
     get preferredWidth() {
-        return Math.max(this.page.preferredWidth ?? px(EXPANDED_WIDTH), this._headerWidth());
+        return Math.max(this.page.preferredWidth ?? px(this._standardWidth), this._headerWidth());
     }
 
     // The tabs and the status side by side with room between, so they never overlap,

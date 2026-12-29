@@ -44,7 +44,7 @@ class LyricsWidthLayout extends Clutter.LayoutManager {
         // The page is allocated before its children: its width now is the one it has.
         const page = container.get_parent().get_allocation_box().get_width();
         const wide = box.copy();
-        wide.x2 += Math.max(0, px(LYRICS_WIDTH) - page);
+        wide.x2 += Math.max(0, px(container.lyricsWidth ?? LYRICS_WIDTH) - page);
         container.get_first_child().allocate(wide);
     }
 });
@@ -63,6 +63,7 @@ class MediaPage extends Page {
         this._audio = audio;
         /** 'player', 'lyrics' or 'audio' (volume and outputs). */
         this._mode = 'player';
+        this._lyricsWidth = LYRICS_WIDTH;
         this._tint = null;
         this._tintPath = null;
         // Each layout has its own copy of these; they update together.
@@ -110,7 +111,7 @@ class MediaPage extends Page {
 
     /** Wider only with the lyrics open. */
     get preferredWidth() {
-        return this._shown('lyrics') ? px(LYRICS_WIDTH) : null;
+        return this._shown('lyrics') ? px(this._lyricsWidth) : null;
     }
 
     /** The cover's colour, behind the lyrics only. */
@@ -339,6 +340,22 @@ class MediaPage extends Page {
         box.add_child(label('Nothing playing', 'isle-empty-title', {x_align: Clutter.ActorAlign.CENTER}));
         box.add_child(label('Play something in Spotify or on YouTube', 'isle-empty-hint', {x_align: Clutter.ActorAlign.CENTER}));
         return box;
+    }
+
+    /** Bigger covers and controls; the lyrics never narrower than the player. */
+    onResize({width, zoom}) {
+        this._lyricsWidth = this._lyricsLayout.lyricsWidth = Math.max(LYRICS_WIDTH, width);
+        const [cover, sideCover] = this._arts;
+        cover.resize(Math.round(ART_SIZE * zoom), Math.round(16 * Math.min(zoom, 1.5)));
+        const side = Math.min(zoom, 1.5);
+        sideCover.resize(Math.round(64 * side), Math.round(12 * side));
+        // The player's own controls; those beside the lyrics keep to their column.
+        const controls = Math.min(zoom, 1.6);
+        const {previous, play, next} = this._transports[0];
+        play.child.icon_size = Math.round(22 * controls);
+        previous.child.icon_size = next.child.icon_size = Math.round(18 * controls);
+        this._lyricsLayout.queue_relayout();
+        this._lyricsPane.resize();
     }
 
     /** The lines show as the island makes room for them: never cut by its edge. */

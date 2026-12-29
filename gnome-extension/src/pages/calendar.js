@@ -16,6 +16,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {REMINDER_LATE_MS, occurrenceKey, parseReminderId, spanOf, standsInFor} from '../calendarRules.js';
 import {VERTICAL, onUiScale, px} from '../compat.js';
 import * as Format from '../format.js';
+import {BASE_PAGE_HEIGHT} from '../sizeRules.js';
 import {icon, iconButton, label} from '../widgets.js';
 import * as WorldClocks from '../worldClocks.js';
 import {Page} from './page.js';
@@ -25,6 +26,14 @@ import {onHover} from './tasks.js';
  * 144 inside); sizes in CSS pixels (see `px`). Five weeks fill it, six take smaller days (`isle-cal-six-weeks`). */
 const GRID_HEIGHT = 105;
 const MAX_ROW_HEIGHT = 21;
+/** The month's widths and texts, as in the stylesheet: the column, a day's cell, its circle and its number. */
+const MONTH_WIDTH = 196;
+const CELL_WIDTH = 28;
+const DAY_SIZE = 19;
+const DAY_FONT = 11;
+/** How much bigger the month gets at most, across and in its rows. */
+const MAX_MONTH_ZOOM = 1.6;
+const MAX_ROW_ZOOM = 2;
 /** Events of a desktop calendar with no colour of its own (blue), and Isle's own (orange), as RGB. */
 const SYSTEM_COLOR = [10, 132, 255];
 const OWN_COLOR = [255, 159, 10];
@@ -143,6 +152,8 @@ export const CalendarPage = GObject.registerClass({
         /** The day the list shows, to start another day's at the top. */
         this._listedDay = null;
 
+        this._monthZoom = 1;
+        this._gridHeight = GRID_HEIGHT;
         this._settings = settings;
         /** The desktop's calendars a new event can go to ({uid, name, account, color}), from isled. */
         this._calendars = [];
@@ -181,6 +192,26 @@ export const CalendarPage = GObject.registerClass({
             this._shownMonth = this._shownAgenda = null;
             this._refresh();
         }, {now: false});
+    }
+
+    /** A bigger month: wider with the zoom, its rows as tall as the page leaves them. */
+    onResize({height, zoom, roomy}) {
+        this._monthZoom = Math.min(zoom, MAX_MONTH_ZOOM);
+        // What the title and the weekdays leave, a little less with larger texts.
+        this._gridHeight = Math.max(GRID_HEIGHT, Math.min(GRID_HEIGHT * MAX_ROW_ZOOM, height - (roomy ? 60 : 45)));
+        this._grid.height = px(this._gridHeight);
+        // On a tall page the month starts level with the day's events.
+        this._monthColumn.y_align = height > BASE_PAGE_HEIGHT ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER;
+        this._monthColumn.style = `width: ${Math.round(MONTH_WIDTH * this._monthZoom)}px;`;
+        for (const weekday of this._weekdays.get_children())
+            weekday.style = `width: ${this._cellWidth}px;`;
+        this._shownMonth = null;
+        this._refresh();
+    }
+
+    /** A day's cell, in CSS pixels. */
+    get _cellWidth() {
+        return Math.round(CELL_WIDTH * this._monthZoom);
     }
 
     /** Whether the page shows GNOME's World Clocks (only while it has cities). */
@@ -289,7 +320,7 @@ export const CalendarPage = GObject.registerClass({
 
     /** Header with month, year and arrows, the weekday letters, and the empty grid. */
     _buildMonth() {
-        const column = new St.BoxLayout({...VERTICAL, style_class: 'isle-cal-month', y_align: Clutter.ActorAlign.CENTER});
+        const column = this._monthColumn = new St.BoxLayout({...VERTICAL, style_class: 'isle-cal-month', y_align: Clutter.ActorAlign.CENTER});
 
         // "OCTOBER 2026" in red; click it for today.
         const header = new St.BoxLayout({style_class: 'isle-cal-month-header'});
@@ -309,7 +340,7 @@ export const CalendarPage = GObject.registerClass({
             () => this._moveMonth(1), {size: 11, accessibleName: 'Next month'}));
         column.add_child(header);
 
-        const weekdays = new St.BoxLayout({style_class: 'isle-cal-weekdays'});
+        const weekdays = this._weekdays = new St.BoxLayout({style_class: 'isle-cal-weekdays'});
         this._weekStart = Shell.util_get_week_start();
         this._weekend = Format.weekendDays(GLib.getenv('LC_ALL') || GLib.getenv('LC_TIME') || GLib.getenv('LANG') || '');
         // 4 Jan 1970 was a Sunday.
@@ -325,7 +356,7 @@ export const CalendarPage = GObject.registerClass({
         column.add_child(weekdays);
 
         this._grid = new St.BoxLayout({...VERTICAL, style_class: 'isle-cal-grid', y_align: Clutter.ActorAlign.START});
-        onUiScale(this._grid, scale => (this._grid.height = GRID_HEIGHT * scale));
+        onUiScale(this._grid, scale => (this._grid.height = this._gridHeight * scale));
         column.add_child(this._grid);
         return column;
     }
@@ -722,18 +753,23 @@ export const CalendarPage = GObject.registerClass({
         const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
         const lead = (month.getDay() - this._weekStart + 7) % 7;
         const rows = Math.ceil((lead + daysInMonth) / 7);
-        const rowHeight = px(Math.min(MAX_ROW_HEIGHT, Math.floor(GRID_HEIGHT / rows)));
+        // As far as five weeks fill it; at the base size, just what it was.
+        const rowHeight = Math.min(MAX_ROW_HEIGHT * this._gridHeight / GRID_HEIGHT, Math.floor(this._gridHeight / rows));
+        const size = Math.round(Math.min(DAY_SIZE * this._monthZoom, rowHeight));
+        this._dayStyle = `width: ${size}px; height: ${size}px; border-radius: ${Math.ceil(size / 2)}px; ` +
+            `font-size: ${Math.round(DAY_FONT * Math.min(this._monthZoom, 1.4))}px;`;
+        const cellStyle = `width: ${this._cellWidth}px;`;
 
         this._grid.destroy_all_children();
         this._grid.set_style_class_name(rows > 5 ? 'isle-cal-grid isle-cal-six-weeks' : 'isle-cal-grid');
         this._dayButtons = [];
         for (let row = 0; row < rows; row++) {
-            const week = new St.BoxLayout({style_class: 'isle-cal-week', height: rowHeight});
+            const week = new St.BoxLayout({style_class: 'isle-cal-week', height: px(Math.floor(rowHeight))});
             for (let column = 0; column < 7; column++) {
                 const number = row * 7 + column - lead + 1;
                 week.add_child(number >= 1 && number <= daysInMonth
                     ? this._dayCell(new Date(month.getFullYear(), month.getMonth(), number), busy.has(number))
-                    : new St.Widget({style_class: 'isle-cal-cell'}));
+                    : new St.Widget({style_class: 'isle-cal-cell', style: cellStyle}));
             }
             this._grid.add_child(week);
         }
@@ -754,9 +790,10 @@ export const CalendarPage = GObject.registerClass({
     /** One day's button, with the busy dot under it. */
     _dayCell(day, busy) {
         const today = day.getTime() === this._today.getTime();
-        const cell = new St.Widget({layout_manager: new Clutter.BinLayout(), style_class: 'isle-cal-cell'});
+        const cell = new St.Widget({layout_manager: new Clutter.BinLayout(), style_class: 'isle-cal-cell', style: `width: ${this._cellWidth}px;`});
         const button = new St.Button({
             style_class: this._dayClass(day),
+            style: this._dayStyle,
             label: String(day.getDate()),
             can_focus: true,
             accessible_name: dateTime(day).format('%A %-d %B'),

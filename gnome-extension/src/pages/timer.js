@@ -8,7 +8,7 @@ import GObject from 'gi://GObject';
 import St from 'gi://St';
 
 import {timerColor} from '../compact.js';
-import {VERTICAL, onUiScale} from '../compat.js';
+import {VERTICAL, onUiScale, px} from '../compat.js';
 import * as Format from '../format.js';
 import {typedMinutes} from '../timerRules.js';
 import {Ring, icon, iconButton, label, setEnabled} from '../widgets.js';
@@ -25,6 +25,7 @@ const RING_SIZE = 104;
 /** Reset and Start, at the right, in a slot as wide as both with "Resume" (CSS px): Reset appearing moves nothing;
  * the steppers sit midway between the ring and Start as it is before a session (`_centreSteppers`). */
 const CONTROLS_WIDTH = 160;
+const ROOMY_CONTROLS_WIDTH = 190;
 /** Shown until isled reports the timer: a fresh 25-minute focus session. */
 const DEFAULT_STATE = {phase: 'idle', running: false, remaining_ms: 25 * 60000, duration_ms: 25 * 60000, today_sessions: 0};
 /** The lengths the steppers keep to, in minutes (as Settings). */
@@ -87,7 +88,7 @@ class TimerPage extends Page {
         controls.add_child(this._play);
         const slot = new St.Widget({layout_manager: new Clutter.BinLayout()});
         onUiScale(slot, scale => {
-            slot.width = CONTROLS_WIDTH * scale;
+            slot.width = (this._controlsWidth ?? CONTROLS_WIDTH) * scale;
             if (this.mapped)
                 this._centreSteppers();
         });
@@ -328,6 +329,17 @@ class TimerPage extends Page {
         this._update();
         this._syncSteppers();
         this._centreSteppers();
+    }
+
+    /** A bigger ring with its texts, and room for the larger Start. */
+    onResize({zoom, roomy}) {
+        this._ring.resize(Math.round(RING_SIZE * zoom), 5 * zoom);
+        this._time.style = `font-size: ${Math.round(24 * zoom)}px;`;
+        this._phase.style = `font-size: ${Math.round(12 * Math.min(zoom, 1.5))}px;`;
+        this._controlsWidth = roomy ? ROOMY_CONTROLS_WIDTH : CONTROLS_WIDTH;
+        this._slot.width = px(this._controlsWidth);
+        if (this.mapped)
+            this._centreSteppers();
     }
 
     /** Midway between the ring and Start, measured as "Start" whatever the button says now: the same shift

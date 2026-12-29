@@ -51,6 +51,7 @@ class WindowPreview extends St.Widget {
             x_expand: false,
             y_expand: false,
         });
+        this._zoom = 1;
         this._width = PLACEHOLDER_WIDTH;
         this._window = null;
         this._actor = null;
@@ -84,7 +85,7 @@ class WindowPreview extends St.Widget {
             this.add_child(child);
         this.connect('destroy', () => this._detach());
         onUiScale(this, scale => {
-            this.set_size(this._width * scale, PREVIEW_HEIGHT * scale);
+            this.set_size(this._width * scale, this._height * scale);
             if (this._clone)
                 this._layout();
             this.syncTheme();
@@ -111,7 +112,22 @@ class WindowPreview extends St.Widget {
         this._hint.text = hint ?? '';
         this._hint.visible = Boolean(hint);
         if (!live)
-            this._setWidth(PLACEHOLDER_WIDTH);
+            this._setWidth(Math.round(PLACEHOLDER_WIDTH * this._zoom));
+    }
+
+    /** The preview's height, in CSS pixels. */
+    get _height() {
+        return Math.round(PREVIEW_HEIGHT * this._zoom);
+    }
+
+    /** Draws the preview `zoom` times its base size. */
+    resize(zoom) {
+        this._zoom = zoom;
+        this.height = px(this._height);
+        if (this._clone)
+            this._layout();
+        else
+            this._setWidth(Math.round(PLACEHOLDER_WIDTH * zoom));
     }
 
     /** Shows the "go to the call" mark while the pointer is over it. */
@@ -153,11 +169,11 @@ class WindowPreview extends St.Widget {
         const buffer = this._window.get_buffer_rect();
         if (frame.width <= 0 || frame.height <= 0)
             return;
-        const width = Math.min(PREVIEW_MAX_WIDTH, Math.max(PREVIEW_MIN_WIDTH,
-            Math.round(PREVIEW_HEIGHT * frame.width / frame.height)));
+        const width = Math.round(Math.min(PREVIEW_MAX_WIDTH * this._zoom, Math.max(PREVIEW_MIN_WIDTH * this._zoom,
+            this._height * frame.width / frame.height)));
         this._setWidth(width);
         // On the stage, in its pixels, as the window's frame is.
-        const [stageWidth, stageHeight] = [px(width), px(PREVIEW_HEIGHT)];
+        const [stageWidth, stageHeight] = [px(width), px(this._height)];
         const scale = Math.max(stageWidth / frame.width, stageHeight / frame.height);
         this._clone.set_size(Math.round(buffer.width * scale), Math.round(buffer.height * scale));
         this._clone.set_position(
@@ -255,6 +271,11 @@ class CallPage extends Page {
         this._settingsChanged = settings.connect('changed::call-preview', () => this._update());
         this._update();
         this.connect('destroy', () => this._onDestroy());
+    }
+
+    /** A bigger preview of the call's window. */
+    onResize({zoom}) {
+        this._preview.resize(zoom);
     }
 
     /** Only during a call. */

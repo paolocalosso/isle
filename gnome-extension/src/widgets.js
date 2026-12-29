@@ -460,9 +460,11 @@ export const Ring = GObject.registerClass({
         onUiScale(this, scale => this.set_size(this._size * scale, this._size * scale));
     }
 
-    /** Makes the ring `size` CSS pixels wide. */
-    resize(size) {
+    /** Makes the ring `size` CSS pixels wide, its line `lineWidth`. */
+    resize(size, lineWidth = this._lineWidth) {
         this._size = size;
+        this._lineWidth = lineWidth;
+        this._area.queue_repaint();
         this.set_size(px(size), px(size));
     }
 
@@ -802,8 +804,9 @@ const isIcon = memoByFile(path => {
     }
 });
 
-/** Longest side of the copies covers are shown from: the biggest art, 104 px, at up to 2.5× scale. */
-const COVER_SIZE = 256;
+/** Longest side of the copies covers are shown from: the biggest art, 250 px in the largest open island,
+ * at up to 2× scale. */
+const COVER_SIZE = 512;
 /** Copies kept; none on screen is that many songs old (see `memoByFile`). */
 const COVERS_KEPT = 30;
 const coversMade = [];

@@ -140,6 +140,18 @@
       <summary>Island height</summary>
       <description>How far the closed island hangs below the top bar, in pixels, when it is not inside the top bar.</description>
     </key>
+    <key name="open-width" type="i">
+      <range min="30" max="95"/>
+      <default>66</default>
+      <summary>Open island width</summary>
+      <description>How much of its display's width the open island takes, in percent; at least 600 pixels.</description>
+    </key>
+    <key name="open-height" type="i">
+      <range min="20" max="80"/>
+      <default>50</default>
+      <summary>Open island height</summary>
+      <description>How much of its display's height the open island takes, in percent; at least as tall as its header and a 150 pixel page.</description>
+    </key>
     <key name="notch-gap" type="b">
       <default>true</default>
       <summary>Space below the island</summary>

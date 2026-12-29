@@ -7,7 +7,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
-import {onUiScale} from '../compat.js';
+import {onUiScale, px} from '../compat.js';
 
 /** Subclasses override the getters and hooks below; timeouts and daemon handlers end with the page. */
 export const Page = GObject.registerClass({
@@ -33,8 +33,11 @@ export const Page = GObject.registerClass({
     /** `params.height` is in CSS pixels (see `px`). */
     _init(daemon, {height, ...params}) {
         super._init(params);
+        /** The page's height in CSS pixels, and how much bigger its main parts are drawn (see `resize`). */
+        this._pageHeight = height;
+        this._zoom = 1;
         if (height !== undefined)
-            onUiScale(this, scale => (this.height = height * scale));
+            onUiScale(this, scale => (this.height = this._pageHeight * scale));
         this.daemon = daemon;
         this._active = false;
         this._timeouts = new Map();
@@ -45,6 +48,23 @@ export const Page = GObject.registerClass({
         this.cold = true;
         this.connect('destroy', () => this._onPageDestroy());
     }
+
+    /** Sizes the page: `size` is `openSize`'s (sizeRules.js). */
+    resize(size) {
+        this._pageHeight = size.height;
+        this._zoom = size.zoom;
+        this.height = px(size.height);
+        this.onResize(size);
+        this.markCold({force: true});
+    }
+
+    /** The page's height, in CSS pixels. */
+    get pageHeight() {
+        return this._pageHeight;
+    }
+
+    /** Called with the new size ({width, height, zoom, roomy}), to size what doesn't stretch by itself. */
+    onResize(_size) {}
 
     /** Pages only animate and poll while they are on screen. */
     setActive(active) {

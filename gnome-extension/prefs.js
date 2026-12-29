@@ -375,6 +375,8 @@ export default class IslePreferences extends ExtensionPreferences {
             'A little room between the closed island and the windows below');
         settings.bind('island-in-top-bar', gap, 'visible', Gio.SettingsBindFlags.GET);
         look.add(gap);
+        look.add(spinRow(settings, 'open-width', 'Open island width', 'Percent of the display’s width; never under 600 pixels', 30, 95));
+        look.add(spinRow(settings, 'open-height', 'Open island height', 'Percent of the display’s height; never less than a page needs', 20, 80));
         look.add(choiceRow(settings, 'clock-format', 'Clock', 'The time in the island and its pages', [
             ['system', 'As GNOME'],
             ['24h', '24-hour (20:40)'],

@@ -146,6 +146,12 @@ export const ShelfPage = GObject.registerClass({
 
     // Building
 
+    /** Bigger cards and phone code. The files keep their size: the helper's window draws them over the tab. */
+    onResize({zoom}) {
+        this._clips.zoom = zoom;
+        this._code.zoom = zoom;
+    }
+
     /** The tabs, then the controls of the tab shown: filters, search and Clear, or the files hint. */
     _buildBar() {
         const bar = new St.BoxLayout({style_class: 'isle-shelf-bar'});

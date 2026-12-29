@@ -15,6 +15,10 @@ All notable changes to Isle are listed here. The format follows
   below the pill, rounded all round, and springs back into it on closing. Isle then leaves the bar's colour,
   height and classes to Open Bar. A background or border set in Isle's own Settings still comes first. Without
   Trilands nothing changes.
+- **Size of the open island** (local, not upstream). Settings → Island → Open island width and height, in
+  percent of the display (66% and 50% unless changed, never under the former 600 px and 150 px page). Pages
+  use the room: more rows in the lists, a larger month, cover, timer ring, call preview and texts. Files on
+  the Shelf keep their size, as the drag-and-drop helper draws them.
 - **Open island like Blur my Shell's popups** (local, not upstream). With the Glass look, the opened island
   takes the background Blur my Shell gives GNOME's popups (its blur, brightness and colour) and follows it as
   it changes there; the closed island keeps the Open Bar bar's background. Settings → Appearance → Open island

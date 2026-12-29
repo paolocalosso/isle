@@ -20,6 +20,9 @@ import {SHELF_CAPACITY} from './files.js';
 
 /** isled keeps 20 recent items and up to 10 pinned ones. */
 const MAX_CARDS = 30;
+/** A card's width at the page's base size (`.isle-clip`), and the most of a text it lays out. */
+const CARD_WIDTH = 136;
+const MAX_TEXT = 480;
 const MAX_PINNED = 10;
 /** Cards drawn at once (about a screenful); the rest follow a few per frame so opening never stutters. */
 const FIRST_CARDS = 6;
@@ -111,6 +114,20 @@ export const ClipsView = GObject.registerClass({
         this._empty.add_child(this._emptyTitle);
         this._empty.add_child(this._emptyHint);
         this.add_child(this._empty);
+    }
+
+    /** Wider cards, holding more text, on a bigger page (they are as tall as it leaves them). */
+    set zoom(zoom) {
+        const width = Math.round(CARD_WIDTH * Math.min(zoom, 1.5));
+        if (width === this._cardWidth)
+            return;
+        this._cardWidth = width;
+        this._cards.forEach(card => (card.style = this._cardStyle()));
+    }
+
+    /** A card's width, from the page's. */
+    _cardStyle() {
+        return `width: ${this._cardWidth ?? CARD_WIDTH}px;`;
     }
 
     /** Moves the cards' ages ("2m") on, for the page opening again later. */
@@ -375,6 +392,7 @@ export const ClipsView = GObject.registerClass({
     _card(item) {
         const card = new St.Widget({
             style_class: `isle-clip isle-clip-${item.kind}`,
+            style: this._cardStyle(),
             layout_manager: new Clutter.BinLayout(),
             reactive: true,
             track_hover: true,
@@ -529,7 +547,7 @@ export const ClipsView = GObject.registerClass({
             // Leading blank lines and long runs of spaces waste the card.
             const shown = code ? item.preview.replace(/^\s*\n/, '') : item.preview.replace(/\s+/g, ' ').trim();
             // The card's height for its lines: else the text asks for one line and is cut there.
-            const text = label(shown.slice(0, 160), code ? 'isle-clip-text isle-clip-code' : 'isle-clip-text',
+            const text = label(shown.slice(0, MAX_TEXT), code ? 'isle-clip-text isle-clip-code' : 'isle-clip-text',
                 {y_expand: true, y_align: Clutter.ActorAlign.FILL});
             wrapLines(text, Pango.EllipsizeMode.END);
             box.add_child(text);

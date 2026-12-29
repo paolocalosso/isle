@@ -22,7 +22,7 @@ import {ClipboardHistory} from './clipboard.js';
 import {CompactView} from './compact.js';
 import {HAS_ACCENT, grabsKeyboard, inhibitScanout, isWayland, onUiScale, px, uiScale} from './compat.js';
 import {Daemon} from './daemon.js';
-import {BOTTOM_PADDING, ExpandedView, PAGE_HEIGHT} from './expanded.js';
+import {BOTTOM_PADDING, ExpandedView} from './expanded.js';
 import {Island} from './island.js';
 import {AudioOutputs} from './audio.js';
 import {CallMonitor} from './call.js';
@@ -51,6 +51,7 @@ import {UsagePage} from './pages/usage.js';
 import {ReminderWatcher} from './reminders.js';
 import * as Theme from './theme.js';
 import {CustomLook} from './custom.js';
+import {BASE_PAGE_HEIGHT, openSize} from './sizeRules.js';
 import {retintIcons, placeSideClose, revealClose, sideClose} from './widgets.js';
 import {GREETING, InstalledApps, UNDO_MS, VoiceView, stopUnit, actionTypes, aiSettings, openSetUp, openSignIn, runActions, signInHint, stopPending, voiceContext} from './voice.js';
 import {autoHide, closeOpenOn, revealBand} from './visibilityRules.js';
@@ -403,7 +404,8 @@ export class Controller {
 
     /** Makes each page, in tab order. */
     _pageMakers() {
-        const size = {height: PAGE_HEIGHT};
+        // Sized for the display later (see `_syncOpenSize`).
+        const size = {height: BASE_PAGE_HEIGHT};
         return [
             () => new CallPage(this._daemon, this._call, this._privacy, this._settings, size),
             () => new MediaPage(this._daemon, this._audio, size),
@@ -526,7 +528,8 @@ export class Controller {
             this._syncFullscreen();
             this._syncAutoHide(true);
         }));
-        this._settingsChanged.push(this._settings.connect('changed::island-monitor', () => this._updateGeometry()));
+        for (const key of ['island-monitor', 'open-width', 'open-height'])
+            this._settingsChanged.push(this._settings.connect(`changed::${key}`, () => this._updateGeometry()));
         // Notifications left to GNOME again: those in the island, shown or waiting, go as a fresh start has none.
         this._settingsChanged.push(this._settings.connect('changed::gnome-banners', () => {
             if (!this._settings.get_boolean('gnome-banners'))
@@ -768,11 +771,25 @@ export class Controller {
         // Without a top bar (another display) the open island's header is its own; in the bar, the bar's height
         // (the space below the closed island is the closed one's alone). Opened below a Trilands pill, its own.
         this._expanded.topInset = this._onBar && !floating ? this._topBar.height : px(HEADER_WITHOUT_BAR);
+        this._syncOpenSize();
         this._topBar.clockShown = !this._onBar;
         this._render();
         if (this._monitor !== before)
             this._syncFullscreen();
         this._syncScanout();
+    }
+
+    /** The open island as large as Settings say, for the display it is on (see sizeRules.js). */
+    _syncOpenSize() {
+        if (!this._monitor)
+            return;
+        const scale = uiScale();
+        const header = this._onBar && !this._floating ? this._topBar.height / scale : HEADER_WITHOUT_BAR;
+        this._expanded.resize(openSize({width: this._monitor.width / scale, height: this._monitor.height / scale}, {
+            widthShare: this._settings.get_int('open-width'),
+            heightShare: this._settings.get_int('open-height'),
+            frame: header + BOTTOM_PADDING,
+        }));
     }
 
     /** GNOME sends a window covering the whole display straight to the screen, hiding the island that still
@@ -1247,10 +1264,10 @@ export class Controller {
         case 'expanded':
             size = floating
                 ? {width: this._expanded.preferredWidth, ...detached(pill,
-                    (HEADER_WITHOUT_BAR + PAGE_HEIGHT + BOTTOM_PADDING) * scale, EXPANDED_RADIUS * scale, gap)}
+                    (HEADER_WITHOUT_BAR + this._expanded.pageHeight + BOTTOM_PADDING) * scale, EXPANDED_RADIUS * scale, gap)}
                 : {
                     width: this._expanded.preferredWidth,
-                    height: (this._onBar ? top : HEADER_WITHOUT_BAR * scale) + (PAGE_HEIGHT + BOTTOM_PADDING) * scale,
+                    height: (this._onBar ? top : HEADER_WITHOUT_BAR * scale) + (this._expanded.pageHeight + BOTTOM_PADDING) * scale,
                     radius: EXPANDED_RADIUS * scale,
                     shoulder: EXPANDED_SHOULDER * scale,
                 };

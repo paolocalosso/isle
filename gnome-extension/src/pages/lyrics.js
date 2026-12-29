@@ -200,6 +200,7 @@ class LyricsPane extends St.Widget {
     /** Makes a row per line, all resting until `follow` picks the sung one. */
     _rebuild(lyrics) {
         this._column.destroy_all_children();
+        this._end = null;
         // Dropped before the scroll resets: its notify syncs the blocks, which are gone now.
         this._blocks = [];
         this._synced = lyrics?.status === 'synced';
@@ -221,7 +222,8 @@ class LyricsPane extends St.Widget {
         // Room after the last line, so it too can reach the reading line.
         // (Padding would not do: St takes it off the scrolled view.)
         if (this._rows.length)
-            this._column.add_child(new St.Widget({style_class: 'isle-lyrics-end'}));
+            this._column.add_child(this._end = new St.Widget({style_class: 'isle-lyrics-end'}));
+        this.resize();
         // Built out of sight (the player shown), they are laid out ahead of their showing (see `Page.markCold`).
         if (!this.mapped)
             this._page.markCold({force: true});
@@ -324,6 +326,12 @@ class LyricsPane extends St.Widget {
             const {y1, y2} = block.get_allocation_box();
             block.opacity = y2 > value && y1 < value + pageSize ? 255 : 0;
         }
+    }
+
+    /** Room below the last line for it to reach ANCHOR, whatever the page's height (72 px of 150). */
+    resize() {
+        if (this._end)
+            this._end.style = `height: ${Math.round(this._page.pageHeight * 0.48)}px;`;
     }
 
     /** Glides the view so line `index` sits at ANCHOR. */
