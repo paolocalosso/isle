@@ -5,6 +5,7 @@
 // cross-fades views. On a bar that is not black it hangs from the screen's top edge, like a notch.
 
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
@@ -13,6 +14,7 @@ import {px, uiScale} from './compat.js';
 import {GlassBackdrop} from './glass.js';
 import {RIM_FUNCTIONS, RIM_UNIFORMS, rimCode, rimUniforms} from './glow.js';
 import {effectPoint, shaderEffect} from './shader.js';
+import {closingAt} from './closeRules.js';
 import {GENTLE, Spring, SpringDriver} from './spring.js';
 import * as Theme from './theme.js';
 import {fence, setEnabled, slideBy} from './widgets.js';
@@ -210,6 +212,8 @@ export const Island = GObject.registerClass({
         this._floatTop = null;
         this._hovered = false;
         this._autoHidden = false;
+        /** Closing on the spot (see `closeAway`): its timeline and safety timeout; else null. */
+        this._closing = null;
         this._band = 0;
         this._monitor = null;
         this._view = null;
@@ -506,8 +510,8 @@ export const Island = GObject.registerClass({
     }
 
     /** Animates to `size` ({width, height, radius, shoulder}; floating also `drop` and `crown`, see `floatTop`) and
-     * shows `view`, already sized to fit. */
-    morph(size, view) {
+     * shows `view`, already sized to fit; at once, unseen, when not `animate`. */
+    morph(size, view, {animate = true} = {}) {
         // Content travels with the shape: out with it as it grows, in from it as it shrinks.
         const growing = size.height + size.width > this._height.target + this._width.target;
         this._pointerAtMorph = global.get_pointer();
@@ -521,7 +525,7 @@ export const Island = GObject.registerClass({
         // The first shape appears without animating: an island of zero size
         // is on no monitor, so it would get no frames to animate with.
         const firstShow = this._view === null;
-        if (firstShow || !St.Settings.get().enable_animations) {
+        if (firstShow || !animate || !St.Settings.get().enable_animations) {
             for (const spring of this._springs)
                 spring.reset(spring.target);
             this._sync();
@@ -530,6 +534,78 @@ export const Island = GObject.registerClass({
             this._driver.start();
         }
         this._showView(view, growing);
+        if (!animate) {
+            this._settleViews();
+            if (this._autoHidden)
+                view.hide();
+        }
+    }
+
+    /** Local patch (OPR): whether it is closing on the spot (see `closeAway`). */
+    get closing() {
+        return this._closing !== null;
+    }
+
+    /** Local patch (OPR): closes the open island on the spot, as Hypr Motion closes a window (`motion`: see
+     * closeRules.js), for when the bar it would spring back into is hidden. Once it is gone, `onDone` gives it its
+     * closed shape, unseen. False if it can't animate now. */
+    closeAway(motion, onDone) {
+        if (!this.mapped || !St.Settings.get().enable_animations)
+            return false;
+        this.stopClosing();
+        this.remove_transition('opacity');
+        // Around the middle of the shape, which floating starts below the island's top.
+        const height = Math.max(1, this._height.value);
+        this.set_pivot_point(0.5, (this._dropAt(this._drop.value, height) + height) / 2 / height);
+        const away = this._offsetY + height;
+        const timeline = new Clutter.Timeline({actor: this, duration: motion.duration});
+        const finish = () => {
+            if (this._closing?.timeline !== timeline)
+                return;
+            this._endClosing();
+            this.opacity = 0;
+            onDone();
+            this.opacity = this._autoHidden ? 0 : 255;
+        };
+        timeline.connect('new-frame', () => {
+            if (this._closing?.timeline !== timeline)
+                return;
+            const {scale, opacity, slide} = closingAt(motion, timeline.get_progress());
+            this.set_scale(scale, scale);
+            this.opacity = opacity;
+            this.translation_y = -Math.round(slide * away);
+        });
+        timeline.connect('completed', finish);
+        // A display that sleeps gives no frames: it ends all the same.
+        const safety = GLib.timeout_add(GLib.PRIORITY_DEFAULT, motion.duration + 1000, () => {
+            if (this._closing)
+                this._closing.safety = 0;
+            finish();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._closing = {timeline, safety};
+        timeline.start();
+        return true;
+    }
+
+    /** Local patch (OPR): needed again (opened, an alert) while it closes: back whole, as it was. */
+    stopClosing() {
+        if (!this._closing)
+            return;
+        this._endClosing();
+        this.opacity = 255;
+    }
+
+    /** Ends the closing's clock and undoes its motion, but for the opacity. */
+    _endClosing() {
+        const {timeline, safety} = this._closing;
+        this._closing = null;
+        if (safety)
+            GLib.source_remove(safety);
+        timeline.stop();
+        this.set_scale(1, 1);
+        this.set_pivot_point(0, 0);
+        this.translation_y = 0;
     }
 
     /** Fades the closed island away for auto-hide (its view hidden then, so nothing ticks unseen), or back.
@@ -962,6 +1038,10 @@ export const Island = GObject.registerClass({
 
     /** Stops the springs and a pending glow redraw. */
     _onDestroy() {
+        if (this._closing?.safety)
+            GLib.source_remove(this._closing.safety);
+        this._closing?.timeline.stop();
+        this._closing = null;
         this._pulse?.stop();
         this._pulse = null;
         this._driver?.destroy();

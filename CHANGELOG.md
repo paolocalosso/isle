@@ -19,6 +19,10 @@ All notable changes to Isle are listed here. The format follows
   percent of the display (66% and 50% unless changed, never under the former 600 px and 150 px page). Pages
   use the room: more rows in the lists, a larger month, cover, timer ring, call preview and texts. Files on
   the Shelf keep their size, as the drag-and-drop helper draws them.
+- **Closing like the windows** (local, not upstream). With auto-hide "with the top bar" and the bar hidden, the
+  open island, an alert or the assistant no longer vanishes at once: it closes on the spot with Hypr Motion's
+  close effect (style, curve, duration, scale) and follows its settings; without Hypr Motion, a short fade.
+  With the bar on screen it springs back into it as before.
 - **Open island like Blur my Shell's popups** (local, not upstream). With the Glass look, the opened island
   takes the background Blur my Shell gives GNOME's popups (its blur, brightness and colour) and follows it as
   it changes there; the closed island keeps the Open Bar bar's background. Settings → Appearance → Open island

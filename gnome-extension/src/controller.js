@@ -33,6 +33,7 @@ import {NotificationCenter} from './notifications.js';
 import {PrivacyMonitor} from './privacy.js';
 import {PeekView} from './peek.js';
 import {DETACH_GAP, detached} from './pillRules.js';
+import {HyprMotion} from './hyprMotion.js';
 import {PopupStyle} from './popups.js';
 import {WallpaperColors} from './wallpaper.js';
 import * as Playback from './playback.js';
@@ -304,6 +305,7 @@ export class Controller {
         this._topBar = new TopBar(this._settings);
         this._wallpaperColors = new WallpaperColors();
         this._popupStyle = new PopupStyle();
+        this._hyprMotion = new HyprMotion();
         this._shelf = this._expanded.pageNamed('shelf');
         this._shelfHelper = new ShelfHelper(this._island, this._shelf);
         for (const view of [this._compact, ...this._peeks, this._expanded, this._voice])
@@ -890,6 +892,9 @@ export class Controller {
      * place, for the bar to be gone before fading, nor shows before the bar is back. Open, alerts and the assistant
      * stay put. */
     _followBar() {
+        // Closing on the spot, it moves by itself (see `_closeAway`).
+        if (this._island.closing)
+            return;
         const follow = this._onBar && this._presentation === 'compact' &&
             this._settings.get_string('auto-hide') === 'top-bar';
         const dy = follow ? Math.round(this._topBar.barOffset) : 0;
@@ -1230,12 +1235,38 @@ export class Controller {
         return windows.filter(named).sort((a, b) => b.get_user_time() - a.get_user_time())[0] ?? null;
     }
 
-    /** Sizes and shapes the island for what it shows now: the assistant, the pages, an alert, or nothing. */
-    _render() {
+    /** Local patch (OPR): with the bar hidden (auto-hide "with the top bar") the closed island goes with it at once, so
+     * the open one vanished instead of closing: it closes on the spot first, as Hypr Motion closes a window, and
+     * takes its closed shape after. Whether it is closing so, and `_render` waits; anything to show ends it. */
+    _closeAway(presentation) {
+        const island = this._island;
+        if (presentation !== 'compact' || !island.visible) {
+            island.stopClosing();
+            return false;
+        }
+        if (island.closing)
+            return true;
+        if (this._presentation === 'compact' || !this._onBar || this._settings.get_string('auto-hide') !== 'top-bar' ||
+            !(this._barHidden() || this._topBar.barOffset < 0))
+            return false;
+        if (!island.closeAway(this._hyprMotion.closing, () => this._render({closed: true})))
+            return false;
+        // At rest from now, and the shelf helper's window, which doesn't move with the island, away.
+        this._expanded.setActive(false);
+        this._voice.setActive(false);
+        this._shelfHelper.sync();
+        return true;
+    }
+
+    /** Sizes and shapes the island for what it shows now: the assistant, the pages, an alert, or nothing. `closed`
+     * once it closed on the spot (see `_closeAway`): it takes its closed shape at once, unseen. */
+    _render({closed = false} = {}) {
         if (this._destroying)
             return;
         const presentation = this._voiceOpen ? 'voice'
             : this._expandWanted ? 'expanded' : this._alert ? 'peek' : 'compact';
+        if (!closed && this._closeAway(presentation))
+            return;
         this._presentation = presentation;
         // Alerts, the open island and the assistant are never auto-hidden; the resting island waits again.
         this._syncAutoHide();
@@ -1314,7 +1345,7 @@ export class Controller {
         view.set_size(size.width, size.height - (size.drop ?? 0));
         if (this._onBar)
             this._topBar.reserveWidth(this._compact.preferredWidth);
-        this._island.morph(size, view);
+        this._island.morph(size, view, {animate: !closed});
         this._expanded.setActive(presentation === 'expanded');
         this._voice.setActive(presentation === 'voice');
         // A new alert under the pointer: its × shows (or not) at once.
