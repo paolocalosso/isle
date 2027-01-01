@@ -372,6 +372,8 @@ export class Controller {
             [global.window_manager, ['size-changed', 'minimize', 'unminimize', 'map', 'destroy']],
             [global.workspace_manager, ['active-workspace-changed']],
             [Main.layoutManager.panelBox, ['notify::mapped', 'notify::y', 'notify::translation-y']],
+            // Local patch (OPR): Open Bar moves the middle zone by itself (see TopBar.zone).
+            [Main.panel._centerBox, ['notify::translation-y', 'notify::scale-x', 'notify::opacity']],
         ].flatMap(([source, signals]) => signals.map(signal => [source, source.connect(signal, sync)]));
         this._syncScanout();
         this._panelAdded = Main.layoutManager.uiGroup.connect('child-added', (_group, actor) => {
@@ -891,17 +893,32 @@ export class Controller {
      * frame, as Hide Top Bar moves it (panelBox's notify::y, see `_scanoutWatches`): it no longer waits, still in
      * place, for the bar to be gone before fading, nor shows before the bar is back. Open, alerts and the assistant
      * stay put. */
-    _followBar() {
+    _followBar(hidden = this._autoHidden) {
         // Opening or closing on the spot, it moves by itself (see `_closeAway`).
         if (this._island.moving)
             return;
         const follow = this._onBar && this._presentation === 'compact' &&
             this._settings.get_string('auto-hide') === 'top-bar';
+        this._followZone(follow, hidden);
         const dy = follow ? Math.round(this._topBar.barOffset) : 0;
         if (dy === this._island.translation_y)
             return;
         this._island.translation_y = dy;
         this._placeSideClose();
+    }
+
+    /** Local patch (OPR): the scale and opacity Open Bar gives the middle zone, as it comes and goes; the island's own
+     * again once it no longer follows. */
+    _followZone(follow, hidden) {
+        const {scale, opacity} = follow ? this._topBar.zone : {scale: 1, opacity: 255};
+        const changed = scale !== 1 || opacity !== 255;
+        if (!changed && !this._inZone)
+            return;
+        this._inZone = changed;
+        this._island.set_pivot_point(changed ? 0.5 : 0, changed ? 0.5 : 0);
+        this._island.set_scale(scale, scale);
+        if (!hidden)
+            this._island.opacity = opacity;
     }
 
     /** Fades the island out or back (see Island.setAutoHidden). */
@@ -910,7 +927,7 @@ export class Controller {
         const slides = this._onBar && this._settings.get_string('auto-hide') === 'top-bar';
         this._island.setAutoHidden(hidden, band, {animate: !slides});
         // Hidden while still opening on the spot: back with the bar.
-        this._followBar();
+        this._followBar(hidden);
         if (hidden === this._autoHidden)
             return;
         this._autoHidden = hidden;
@@ -948,7 +965,9 @@ export class Controller {
         if (!this._onBar)
             return false;
         const panelBox = Main.layoutManager.panelBox;
-        return !panelBox.mapped || panelBox.get_transformed_position()[1] + panelBox.height <= this._monitor.y + 1;
+        // Local patch (OPR): or its middle zone alone, by Open Bar.
+        return !panelBox.mapped ||
+            panelBox.get_transformed_position()[1] + this._topBar.zone.slide + panelBox.height <= this._monitor.y + 1;
     }
 
     /** Whether an app's window under the island reaches the top of its display: maximized, tiled or moved up there. */

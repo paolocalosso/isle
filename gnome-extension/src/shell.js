@@ -105,6 +105,9 @@ export class TopBar extends Signals.EventEmitter {
             // Local patch (OPR): looked at again once the bar is back at rest (see `_checkPill`).
             [Main.layoutManager.panelBox, Main.layoutManager.panelBox.connect('notify::y', queuePill)],
             [Main.layoutManager.panelBox, Main.layoutManager.panelBox.connect('notify::mapped', queuePill)],
+            // Local patch (OPR): Open Bar may show and hide the middle zone by itself (see `zone`).
+            ...['translation-y', 'scale-x', 'opacity'].map(property =>
+                [Main.panel._centerBox, Main.panel._centerBox.connect(`notify::${property}`, queuePill)]),
             [this._dateMenu, this._dateMenu.connect('notify::allocation', queuePill)],
             [this._dateMenu, this._dateMenu.connect('style-changed', queuePill)],
         ];
@@ -157,15 +160,26 @@ export class TopBar extends Signals.EventEmitter {
 
     /** Local patch (OPR): whether the bar is shown and at rest, so the clock zone can be measured. */
     get _atRest() {
-        return Main.layoutManager.panelBox.mapped && this.barOffset >= 0;
+        const {scale, opacity} = this.zone;
+        return Main.layoutManager.panelBox.mapped && this.barOffset >= 0 && scale === 1 && opacity === 255;
     }
 
     /** Local patch (OPR): how far (stage px, 0 or less) another extension has slid the bar up from where it rests at
-     * the top of the primary display: Hide Top Bar eases the box's y, others its translation. */
+     * the top of the primary display: Hide Top Bar eases the box's y, others its translation, Open Bar the middle
+     * zone alone. */
     get barOffset() {
         const box = Main.layoutManager.panelBox;
         const rest = Main.layoutManager.primaryMonitor?.y ?? 0;
-        return Math.min(0, box.get_transformed_position()[1] - rest);
+        return Math.min(0, box.get_transformed_position()[1] - rest + this.zone.slide);
+    }
+
+    /** Local patch (OPR): how Open Bar has the middle zone of a Trilands bar, which it shows and hides on its own, as
+     * Hypr Motion moves windows: `slide` (px, 0 in place, a bar's height up when away), `scale` and `opacity`. */
+    get zone() {
+        const box = Main.panel._centerBox;
+        return this.floating
+            ? {slide: box.translation_y, scale: box.scale_x, opacity: box.opacity}
+            : {slide: 0, scale: 1, opacity: 255};
     }
 
     /** Floating, the clock zone's colours as Open Bar styles it (pillRules.js `zoneLook`); null otherwise. */
