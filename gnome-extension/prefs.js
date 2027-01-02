@@ -386,6 +386,7 @@ export default class IslePreferences extends ExtensionPreferences {
             ['24h', '24-hour (20:40)'],
             ['12h', '12-hour (8:40 PM)'],
         ]));
+        look.add(switchRow(settings, 'workspace-dots', 'Workspaces', 'Dots beside the closed island’s clock, one per workspace; the active one is longer'));
         look.add(switchRow(settings, 'privacy-indicators', 'Privacy indicators', 'Dots when the camera, microphone or screen sharing is in use'));
         look.add(choiceRow(settings, 'island-monitor', 'Display', 'With more than one display, where the island is', [
             ['primary', 'Main display'],

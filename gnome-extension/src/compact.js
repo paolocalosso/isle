@@ -21,6 +21,7 @@ import * as Playback from './playback.js';
 import * as Theme from './theme.js';
 import {watchClock} from './wallClock.js';
 import {Art, Bars, PrivacyDots, RecordingDot, Ring, icon, restsAt} from './widgets.js';
+import {WorkspaceDots} from './workspaceDots.js';
 
 /** Sizes hanging below the top bar, and inside it with smaller text, in CSS pixels. `clock` is the
  * island with nothing beside the clock, and the least it gets beside an activity. */
@@ -37,6 +38,8 @@ const CORNER_RADIUS = {hanging: 16, inBar: 10};
 const TEXT_INSET = {hanging: 13, inBar: 10};
 /** Between the Do Not Disturb moon and the time, in CSS pixels (as .isle-compact-clock-box's spacing). */
 const MOON_GAP = 6;
+/** The least room at the ends of the clock and the workspace dots, with nothing beside them, in CSS pixels. */
+const DOTS_INSET = 16;
 /** The music bars' opacity while the song is paused. */
 const PAUSED_OPACITY = 110;
 /** How often the focus ring is redrawn; it moves too slowly to need more. */
@@ -139,6 +142,10 @@ export const CompactView = GObject.registerClass({
         this._centerRow = new St.BoxLayout({style_class: 'isle-compact-clock-box', x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
         this._centerRow.add_child(this._moon);
         this._centerRow.add_child(times);
+        // Local patch (OPR): the workspaces after the time, the two centred as one.
+        this._workspaces = new WorkspaceDots(settings);
+        this._workspaces.connect('dots-changed', () => this._refit());
+        this._centerRow.add_child(this._workspaces);
         this._centerRow.add_child(this._moonBalance);
         center.add_child(this._centerRow);
 
@@ -265,14 +272,17 @@ export const CompactView = GObject.registerClass({
         const moon = this._moon.visible ? widthOf(this._moon) : 0;
         setWidth(this._moonBalance, moon);
         this._moonBalance.visible = this._moon.visible;
-        if (!side) {
+        const workspaces = this._workspaces.visible ? widthOf(this._workspaces) : 0;
+        if (!side && !workspaces) {
             this._contentWidth = 0;
             return;
         }
-        // The time shown, not both while one fades into the other; the moon's room on both sides of it.
+        // The time shown, not both while one fades into the other; the moon's room on both sides of it; the workspaces.
         const time = this._privacy.recording ? this._elapsed : this._clock;
-        const center = widthOf(time) + (moon ? 2 * (moon + this._centerRow.get_theme_node().get_length('spacing')) : 0);
-        const width = 2 * px(inset) + 2 * (side + gap) + center;
+        const between = (moon || workspaces) && stage ? this._centerRow.get_theme_node().get_length('spacing') : 0;
+        const center = widthOf(time) + (moon ? 2 * (moon + between) : 0) + (workspaces && workspaces + between);
+        // The clock and the dots alone need only some room at the ends (`preferredWidth` is never under the clock's own).
+        const width = side ? 2 * px(inset) + 2 * (side + gap) + center : 2 * px(DOTS_INSET) + center;
         // Even, so the centre sits on whole pixels.
         this._contentWidth = 2 * Math.ceil(width / 2);
     }

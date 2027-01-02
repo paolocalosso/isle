@@ -29,6 +29,11 @@
       <summary>The island's clock</summary>
       <description>system: as GNOME's own clock is set. 24h: 20:40. 12h: 8:40 PM, with AM or PM. Every time Isle shows follows it.</description>
     </key>
+    <key name="workspace-dots" type="b">
+      <default>true</default>
+      <summary>Workspaces beside the clock</summary>
+      <description>The closed island shows a dot per workspace after the time, the active one longer and brighter. None with a single workspace; at most 8, those around the active one.</description>
+    </key>
     <key name="glass-tint" type="i">
       <range min="0" max="100"/>
       <default>0</default>

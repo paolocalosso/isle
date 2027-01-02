@@ -258,6 +258,10 @@ with the wheel or touchpad and never show a scrollbar.
   violet dot joins them (whatever that setting says), so sharing is never forgotten.
 - Do Not Disturb: a small moon before the time (or the recording's length), the time still centred,
   whatever the sides hold.
+- Workspaces (local, not upstream): after the time, a dot per workspace (6 px, 4 px apart, dimmed), the
+  active one a brighter 14 px pill. The time and the dots are centred as one, so the time sits a little to
+  the left. None with a single workspace; with more than 8, the 8 around the active one. Settings →
+  Island → Workspaces.
 
 ## 5. Pages
 
