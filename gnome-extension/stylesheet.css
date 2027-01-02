@@ -176,12 +176,16 @@
 .isle-compact-in-bar .isle-compact-clock-row { spacing: 3px; }
 .isle-compact-in-bar .isle-compact-meridiem { font-size: 12px; }
 
-/* The workspaces after the time; their widths and the space between them are set in workspaceDots.js. */
+/* The workspaces after the time; their sizes and the space between them are set in workspaceDots.js. */
 .isle-workspace-dots { margin-left: 1px; }
 .isle-workspace-dot {
-  height: 6px;
-  border-radius: 3px;
+  border-radius: 4px;
   background-color: #ffffff;
+}
+/* One without windows: a ring. */
+.isle-workspace-dot.empty {
+  background-color: transparent;
+  border: 1px solid #ffffff;
 }
 
 .isle-unseen-dot {

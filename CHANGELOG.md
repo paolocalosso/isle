@@ -10,6 +10,7 @@ All notable changes to Isle are listed here. The format follows
 
 - **Workspaces beside the clock** (local, not upstream). The closed island shows a dot per workspace after the
   time, the active one longer and brighter, and follows them as they change; a click on one goes to its workspace.
+  One without windows is a ring, and a dot grows a little under the pointer, the others staying where they are.
   Resting the pointer on them doesn't open the island, as it does elsewhere on it. None with a single workspace,
   at most 8. Settings → Island → Workspaces turns them off.
 - **Centre island of an Open Bar Trilands bar** (local, not upstream). When Open Bar's Trilands style is on
