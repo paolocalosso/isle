@@ -177,7 +177,7 @@
 .isle-compact-in-bar .isle-compact-meridiem { font-size: 12px; }
 
 /* The workspaces after the time; their widths and the space between them are set in workspaceDots.js. */
-.isle-workspace-dots { margin-left: 3px; }
+.isle-workspace-dots { margin-left: 1px; }
 .isle-workspace-dot {
   height: 6px;
   border-radius: 3px;

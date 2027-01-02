@@ -74,9 +74,10 @@ class CentreLayout extends Clutter.LayoutManager {
     }
 });
 
-/** The closed island's contents; emits `width-changed` when it needs another width. */
+/** The closed island's contents; emits `width-changed` when it needs another width, and `workspaces-hovered` as the
+ * pointer comes to the workspace dots or leaves them. */
 export const CompactView = GObject.registerClass({
-    Signals: {'width-changed': {}},
+    Signals: {'width-changed': {}, 'workspaces-hovered': {}},
 }, class CompactView extends St.Widget {
     /** `privacy` and `call` are the shell's recording and call watchers. */
     _init(daemon, settings, privacy, call) {
@@ -145,6 +146,7 @@ export const CompactView = GObject.registerClass({
         // Local patch (OPR): the workspaces after the time, the two centred as one.
         this._workspaces = new WorkspaceDots(settings);
         this._workspaces.connect('dots-changed', () => this._refit());
+        this._workspaces.connect('notify::hover', () => this.emit('workspaces-hovered'));
         this._centerRow.add_child(this._workspaces);
         this._centerRow.add_child(this._moonBalance);
         center.add_child(this._centerRow);
@@ -221,6 +223,11 @@ export const CompactView = GObject.registerClass({
     /** Its clock stays where it is as the island widens or narrows (see island.js `_onViewWidth`). */
     get keepsMiddle() {
         return true;
+    }
+
+    /** Whether the pointer is on the workspace dots, to click one. */
+    get overWorkspaces() {
+        return this.mapped && this._workspaces.visible && this._workspaces.hover;
     }
 
     /** The width the island should have to fit what is shown. */

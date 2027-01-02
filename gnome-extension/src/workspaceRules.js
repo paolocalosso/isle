@@ -5,11 +5,11 @@
 /** The most dots shown; with more workspaces, those around the active one. */
 export const MAX_DOTS = 8;
 
-/** One entry per dot, whether it is the active workspace's; none with a single workspace (nothing to tell). */
+/** One entry per dot: its workspace's `index`, and whether it is the `active` one; none with a single workspace (nothing to tell). */
 export function workspaceDots(count, active) {
     if (!(count > 1))
         return [];
     const shown = Math.min(count, MAX_DOTS);
     const first = Math.min(count - shown, Math.max(0, active - Math.floor(shown / 2)));
-    return Array.from({length: shown}, (_, i) => first + i === active);
+    return Array.from({length: shown}, (_, i) => ({index: first + i, active: first + i === active}));
 }

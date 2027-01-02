@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Local customisation (not upstream): the workspaces as dots beside the closed island's clock, the active one a
-// longer, brighter pill, as on GNOME's own Activities button.
+// longer, brighter pill, as on GNOME's own Activities button. A click on one goes to its workspace.
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
@@ -11,7 +11,9 @@ import {workspaceDots} from './workspaceRules.js';
 
 /** A dot's width, the active one's, and the space between two, in CSS px (their height is in the stylesheet). */
 const DOT = 6, ACTIVE = 14, GAP = 4;
-const DIMMED = 115;
+/** How tall each dot's place to click is, in CSS px: most of the closed island; as wide as the dot and the space round it. */
+const TARGET_HEIGHT = 24;
+const DIMMED = 115, HOVERED = 200;
 const CHANGE_MS = 200;
 
 /** The row of dots; emits `dots-changed` when it shows, hides or takes another width. */
@@ -25,6 +27,9 @@ export const WorkspaceDots = GObject.registerClass({
             layout_manager: new Clutter.BoxLayout(),
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
+            // `hover` while the pointer is on any of them: the island then waits with opening (see controller.js).
+            reactive: true,
+            track_hover: true,
         });
         this._settings = settings;
         this._manager = global.workspace_manager;
@@ -56,34 +61,48 @@ export const WorkspaceDots = GObject.registerClass({
         this._shown = dots;
         const animate = this.mapped && St.Settings.get().enable_animations;
         this.get_children().forEach((dot, i) => {
-            if (dots[i] === before[i])
-                return;
-            const look = this._lookOf(dots[i]);
-            dot.remove_transition('width');
-            dot.remove_transition('opacity');
-            if (animate)
-                dot.ease({...look, duration: CHANGE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-            else
-                dot.set(look);
+            if (dots[i].active !== before[i].active)
+                this._paint(dot, dots[i].active, animate);
         });
+    }
+
+    /** Gives `dot` its look, gliding there if `animate`. */
+    _paint(dot, active, animate) {
+        const width = px(active ? ACTIVE : DOT);
+        const opacity = active ? 255 : dot.hover ? HOVERED : DIMMED;
+        const ease = {duration: CHANGE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD};
+        for (const [actor, look] of [[dot, {width: width + px(GAP)}], [dot.child, {width, opacity}]]) {
+            Object.keys(look).forEach(property => actor.remove_transition(property));
+            if (animate)
+                actor.ease({...look, ...ease});
+            else
+                actor.set(look);
+        }
+    }
+
+    /** Goes to the workspace of the dot in place `i`, as they are now. */
+    _activate(i) {
+        const {index, active} = this._shown[i] ?? {};
+        if (index !== undefined && !active)
+            this._manager.get_workspace_by_index(index)?.activate(global.get_current_time());
     }
 
     /** Makes the dots anew. The row's own width is set, so it stays still while one dot grows as another shrinks. */
     _build(dots) {
         this._shown = dots;
         this.destroy_all_children();
-        this.layout_manager.spacing = px(GAP);
-        for (const active of dots) {
-            const dot = new St.Widget({style_class: 'isle-workspace-dot', y_align: Clutter.ActorAlign.CENTER});
-            dot.set(this._lookOf(active));
+        dots.forEach(({active, index}, i) => {
+            const dot = new St.Button({
+                child: new St.Widget({style_class: 'isle-workspace-dot', x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER}),
+                height: px(TARGET_HEIGHT),
+                accessible_name: `Workspace ${index + 1}`,
+            });
+            this._paint(dot, active, false);
+            dot.connect('notify::hover', () => this._paint(dot, this._shown[i].active, true));
+            dot.connect('clicked', () => this._activate(i));
             this.add_child(dot);
-        }
-        this.width = dots.length ? px((dots.length - 1) * (DOT + GAP) + ACTIVE) : 0;
+        });
+        this.width = dots.length ? px((dots.length - 1) * DOT + ACTIVE + dots.length * GAP) : 0;
         this.visible = dots.length > 0;
-    }
-
-    /** The width and opacity of a dot. */
-    _lookOf(active) {
-        return {width: px(active ? ACTIVE : DOT), opacity: active ? 255 : DIMMED};
     }
 });

@@ -260,7 +260,9 @@ with the wheel or touchpad and never show a scrollbar.
   whatever the sides hold.
 - Workspaces (local, not upstream): after the time, a dot per workspace (6 px, 4 px apart, dimmed), the
   active one a brighter 14 px pill. The time and the dots are centred as one, so the time sits a little to
-  the left. None with a single workspace; with more than 8, the 8 around the active one. Settings →
+  the left. A click (or tap) on a dot goes to its workspace; each takes clicks 24 px tall and 2 px
+  past its sides, and brightens under the pointer, which opens nothing while it rests on them (a click
+  between the dots and the time still opens the island). None with a single workspace; with more than 8, the 8 around the active one. Settings →
   Island → Workspaces.
 
 ## 5. Pages

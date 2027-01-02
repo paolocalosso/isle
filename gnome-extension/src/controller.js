@@ -522,6 +522,7 @@ export class Controller {
             if (this._presentation === 'compact')
                 this._render();
         });
+        this._compact.connect('workspaces-hovered', () => this._onWorkspacesHovered());
 
         this._settingsChanged = ['notch-depth', 'island-in-top-bar'].map(key =>
             this._settings.connect(`changed::${key}`, () => this._render()));
@@ -1579,7 +1580,8 @@ export class Controller {
         }
         if (this._island.hovered) {
             this._cancel('collapse');
-            if (!this._expandWanted && this._settings.get_string('open-on') === 'hover' && !this._alertHoldsHover)
+            if (!this._expandWanted && this._settings.get_string('open-on') === 'hover' && !this._alertHoldsHover &&
+                !this._workspacesHoldHover)
                 this._expandOnRest();
         } else {
             this._cancel('expand');
@@ -1653,6 +1655,21 @@ export class Controller {
             Boolean(alert?.action || alert?.actions?.length || (alert?.onActivate && !this._alertPage));
     }
 
+    /** Local patch (OPR): the pointer is on the closed island's workspace dots, to click one: resting there opens nothing. */
+    get _workspacesHoldHover() {
+        return this._presentation === 'compact' && this._compact.overWorkspaces;
+    }
+
+    /** The pointer came to the workspace dots, or went from them to the rest of the island, where resting opens it. */
+    _onWorkspacesHovered() {
+        if (this._presentation !== 'compact' || this._expandWanted)
+            return;
+        if (this._workspacesHoldHover)
+            this._cancel('expand');
+        else if (this._pointerOn && this._settings.get_string('open-on') === 'hover')
+            this._expandOnRest();
+    }
+
     /** The page the alert shown opens, unless that page is left out in Settings. */
     get _alertPage() {
         const page = this._alert?.page;
@@ -1663,7 +1680,7 @@ export class Controller {
     _expandOnRest() {
         const [x, y] = global.get_pointer();
         this._later('expand', this._settings.get_int('hover-delay'), () => {
-            if (this._alertHoldsHover)
+            if (this._alertHoldsHover || this._workspacesHoldHover)
                 return;
             const [nowX, nowY] = global.get_pointer();
             // The assistant still at work: its progress, rather than the pages (as a click does).
